@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.UPower
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 import "Schema.js" as Schema
@@ -34,10 +35,10 @@ Item {
   Component.onCompleted: Qt.callLater(function() { root.shown = true })
 
   // ------------------------------------------------------------------ theme
-  readonly property color fg: Color.popups.text
-  readonly property color bg: Color.popups.background
-  readonly property color accent: Color.accent
-  readonly property color urgent: Color.urgent
+  readonly property color fg: Commons.Color.popups.text
+  readonly property color bg: Commons.Color.popups.background
+  readonly property color accent: Commons.Color.accent
+  readonly property color urgent: Commons.Color.urgent
   readonly property color dim: tint(fg, 0.62)
   readonly property color faint: tint(fg, 0.38)
   readonly property color hairline: tint(fg, 0.09)

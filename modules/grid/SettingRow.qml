@@ -1,6 +1,7 @@
 import QtQuick
 import qs.Ui
 import qs.Commons
+import qs.Commons as Commons
 
 // One setting in the menu: a label with an editable number and stepper, or an on/off switch.
 Item {
@@ -17,7 +18,7 @@ Item {
   // Shown value = value * displayScale, so fractions can read as percentages.
   property real displayScale: 1
   property string suffix: ""
-  property color foreground: Color.foreground
+  property color foreground: Commons.Color.foreground
   property string fontFamily: Style.font.family
 
   signal edited(var newValue)

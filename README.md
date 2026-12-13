@@ -64,11 +64,26 @@ These three animated diagrams show the controls. The gallery below shows the ori
 
 **Check compatibility first.** The bundled native library targets one Hyprland 0.57.2 build on x86-64. This changes your Hyprland configuration and loads native code into the compositor. Inspect the source and [audit notes](AUDIT.md) first. Use the complete checkout with Python 3.11 or newer.
 
-```sh
-git clone https://github.com/linuxfruitsaladai/OMX-PXLdrive-LFS.git
-cd OMX-PXLdrive-LFS
-./install.py
+### Select a reviewed commit
+
+For both installation and updates, obtain the full 40-character commit ID from an approved marketplace snapshot or a revision you have independently reviewed. A pending submission has no marketplace approval. Never substitute a branch, tag or the latest upstream revision. The bundled checksums detect corruption but cannot establish who reviewed a revision.
+
+In Bash, replace the placeholder below with that ID. This creates a new directory and checks out only the selected commit. It runs no project code. Stop if any command fails.
+
+```bash
+reviewed='REPLACE_WITH_REVIEWED_COMMIT'
+[[ "$reviewed" =~ ^[0-9a-f]{40}$ ]] &&
+mkdir "PXLdrive-$reviewed" &&
+cd "PXLdrive-$reviewed" &&
+git init -q &&
+git fetch --no-tags --depth=1 https://github.com/linuxfruitsaladai/OMX-PXLdrive-LFS.git "$reviewed" &&
+git checkout --detach FETCH_HEAD &&
+test "$(git rev-parse HEAD)" = "$reviewed" &&
+test -z "$(git status --porcelain)" &&
+printf 'Checked out %s\n' "$reviewed"
 ```
+
+Continue only if the printed ID matches your independent record. Keep this terminal open for the next steps.
 
 The installer checks release files, the manifest and running compositor build. Applying the profile installs one shell folder at ~/.config/omarchy/plugins/omx.pxldrive and the required Hyprland configuration and native helpers under ~/.config and ~/.local. It replaces legacy shell entries, leaving their original folders available for rollback. Existing shortcuts, dock pins and animation preferences managed by this profile are replaced with the packaged settings. Save work and sign out and back in to activate the new native build.
 
@@ -78,14 +93,17 @@ Use the regular user account that owns the running Hyprland session. Keep the cl
 
 Run these checks inside the checkout before applying the profile. The last command checks release files and compatibility without installing.
 
-```sh
+```bash
 uname -m
 python3 --version
 command -v hyprctl omarchy-plugin-validate qs
 test -f ~/.config/omarchy/shell.json && test -f ~/.config/hypr/hyprland.lua && echo "Desktop files found"
 hyprctl -j version
 cat hyprland.json
-sha256sum --quiet -c SHA256SUMS
+[[ "$reviewed" =~ ^[0-9a-f]{40}$ ]] &&
+test "$(git rev-parse HEAD)" = "$reviewed" &&
+test -z "$(git status --porcelain)" &&
+sha256sum --quiet -c SHA256SUMS &&
 ./install.py
 ```
 
@@ -95,7 +113,10 @@ The distributed binary was built for x86-64, Hyprland 0.57.2, commit `11cbc6c577
 
 Review the file list below and save any custom preferences you want to merge later. Once preflight passes, run this from the checkout as your normal user.
 
-```sh
+```bash
+[[ "$reviewed" =~ ^[0-9a-f]{40}$ ]] &&
+test "$(git rev-parse HEAD)" = "$reviewed" &&
+test -z "$(git status --porcelain)" &&
 ./install.py --apply
 ```
 
@@ -347,21 +368,7 @@ Compare swapped FPS with the display refresh rate. At 60 Hz a frame lasts about 
 
 ## Update
 
-Run `./update.sh` from a clone with a configured upstream. It pulls one repository with fast-forward only and applies the profile. An extracted archive has no Git upstream. For archive installs, extract the next release and rerun its installer. Do not use the embedded projects' standalone installers or update scripts. Their READMEs and test fixtures document upstream history.
-
-For a review-first update, use the following instead of the automatic script. A pull changes the source checkout. The running desktop changes only when you apply and reload the relevant components.
-
-```sh
-git status --short
-git fetch origin
-git log --oneline HEAD..origin/main
-git diff --stat HEAD..origin/main
-git pull --ff-only
-sha256sum --quiet -c SHA256SUMS
-./install.py
-```
-
-If the check passes and you want the shipped profile, run `./install.py --apply`, keep the new backup path and sign out and back in. If Git reports diverging history, preserve your changes and resolve them before applying.
+Use [the same pinned installation procedure](#select-a-reviewed-commit) with the new reviewed commit ID from a fresh parent directory. Keep the previous checkout and profile backup until you have verified the new installation. Review the changes and run preflight before explicitly applying the profile. The earlier automatic updater has been removed. Do not run it from an older checkout or use the standalone module installers.
 
 ## Rollback
 
