@@ -62,7 +62,7 @@ Start with the keyboard shortcuts below. For illustrated settings demos, jump to
 
 ## Install
 
-**Check compatibility first.** The bundled native library targets one Hyprland 0.57.2 build on x86-64. This changes your Hyprland configuration and loads native code into the compositor. Inspect the source and [audit notes](AUDIT.md) first. Use the complete checkout with Python 3.11 or newer.
+**Check compatibility first.** The source build targets one Hyprland 0.57.2 build on x86-64. This changes your Hyprland configuration and loads native code into the compositor. Inspect the source and [audit notes](AUDIT.md) first. Use the complete checkout with Git and Python 3.12 or newer.
 
 ### Select a reviewed commit
 
@@ -91,12 +91,14 @@ The installer checks release files, the manifest and running compositor build. A
 
 Use the regular user account that owns the running Hyprland session. Keep the clone separate from the installed plugin directory. The profile assumes standard home directories, a working Omarchy shell, Quickshell, a Lua Hyprland configuration and access to the running compositor through hyprctl. A standalone plugin folder cannot install the native library or desktop bindings.
 
+The installer compiles both native files locally. Use a clean Git checkout with matching Hyprland headers, GCC with C++23 and `#embed` support, Make, binutils, pkgconf, the Wayland scanner and the [development libraries](CONTRIBUTING.md#native-rebuild). A source ZIP alone lacks the Git objects needed for verification. Allow several minutes for compilation.
+
 Run these checks inside the checkout before applying the profile. The last command checks release files and compatibility without installing.
 
 ```bash
 uname -m
 python3 --version
-command -v hyprctl omarchy-plugin-validate qs
+command -v hyprctl omarchy-plugin-validate qs git gcc g++ make pkg-config strip readelf wayland-scanner
 test -f ~/.config/omarchy/shell.json && test -f ~/.config/hypr/hyprland.lua && echo "Desktop files found"
 hyprctl -j version
 cat hyprland.json
@@ -107,7 +109,7 @@ sha256sum --quiet -c SHA256SUMS &&
 ./install.py
 ```
 
-The distributed binary was built for x86-64, Hyprland 0.57.2, commit `11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947`. The installer compares the version and commit. Check architecture separately. If these differ, stop before applying. See the [native build notes](CONTRIBUTING.md) for the development route. Changing the recorded commit alone cannot make a library compatible.
+This profile supports x86-64, Hyprland 0.57.2, commit `11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947`. The installer compares the version and commit. Check architecture separately. If these differ, stop before applying. See the [native build notes](CONTRIBUTING.md) for the development route. Changing the recorded commit alone cannot make a library compatible.
 
 ### Apply the profile
 
@@ -117,10 +119,22 @@ Review the file list below and save any custom preferences you want to merge lat
 [[ "$reviewed" =~ ^[0-9a-f]{40}$ ]] &&
 test "$(git rev-parse HEAD)" = "$reviewed" &&
 test -z "$(git status --porcelain)" &&
-./install.py --apply
+./install.py --apply --commit "$reviewed"
 ```
 
 Keep the printed backup path. After signing out and back in, [check the installation](#health-checks) and try the [five-minute walkthrough](#first-five-minutes).
+
+### Verify both installed native files
+
+PXLdrive ships no precompiled compositor library or input helper. Before writing to your profile, the installer exports the native sources from the specified Git commit, compiles both files in a fresh directory, and checks their staged and installed SHA-256 digests. It records the commit, source tree, compiler version and both digests in `~/.local/lib/hyprdrive/native-build.json`.
+
+To check the installed files independently, use the same reviewed commit from a clean checkout on the same toolchain. Keep the independently selected `reviewed` value from the installation steps.
+
+```bash
+./install.py --verify-native --commit "$reviewed"
+```
+
+This rebuilds both files without installing anything. It compares the new output directly to the installed `hyprdrive.so` and `hyprdrive-ime`, then checks the build record. The record alone cannot prove provenance. Changes to headers, system libraries or compilers can cause differences. Investigate any mismatch before loading the plugin. An older installation needs a source-based installation before this check can pass.
 
 ### Files affected by installation
 

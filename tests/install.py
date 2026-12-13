@@ -3,10 +3,29 @@ import os
 import subprocess
 import runpy
 import tempfile
+import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root))
+import native_build
 installer = runpy.run_path(str(root / "install.py"))
+
+
+def install_fixture(home):
+    # Exercise the transaction without compiling the entire compositor in every unit test.
+    with tempfile.TemporaryDirectory() as tmp:
+        outputs = Path(tmp)
+        hashes = {}
+        for name in native_build.NAMES:
+            (outputs / name).write_text("fixture " + name)
+            hashes[name] = native_build.digest(outputs / name)
+        record = {"commit": "a" * 40, "sha256": hashes}
+        (outputs / "native-build.json").write_text(json.dumps(record))
+        installer["install"](home, outputs, record)
+        native_build.verify(home / ".local/lib/hyprdrive", record)
+
+
 with tempfile.TemporaryDirectory() as tmp:
     home = Path(tmp)
     shell = home / ".config/omarchy/shell.json"
@@ -16,7 +35,7 @@ with tempfile.TemporaryDirectory() as tmp:
     shell.write_text('{"version":1,"bar":{"layout":{"left":[{"id":"io.github.macleodwalker.omalattice"}],"tray":[{"id":"dragos.hyprdrive"},{"id":"io.github.denonmaryland.tricky-tiles"}]}},"plugins":[{"id":"other"},{"id":"io.github.mtolhuys.fathom"}],"disabledPlugins":["dragos.hyprdrive"]}')
     lua.write_text('require("default.hypr.omarchy")\n')
     for _ in range(2):
-        installer["install"](home)
+        install_fixture(home)
         settings = json.loads(shell.read_text())
         assert settings["plugins"][0]["id"] == "other"
         assert not settings["disabledPlugins"]
@@ -42,7 +61,7 @@ with tempfile.TemporaryDirectory() as tmp:
     linked.unlink()
     linked.symlink_to(home / "do-not-touch")
     try:
-        installer["install"](home)
+        install_fixture(home)
     except ValueError as error:
         assert "linked file" in str(error)
     else:
@@ -93,7 +112,7 @@ def check_recovery(mode):
 
         with patch.object(os, "replace", checked_replace), patch.object(shutil, "copy2", checked_copy):
             try:
-                installer["install"](home)
+                install_fixture(home)
             except (OSError, KeyboardInterrupt) as error:
                 assert isinstance(error, KeyboardInterrupt) if mode == "interrupt" else str(error) == "injected failure"
             else:
@@ -107,3 +126,27 @@ def check_recovery(mode):
 for mode in ("copy", "rename", "interrupt"):
     check_recovery(mode)
 print("Staging failure, late rename failure and interrupt recovery passed")
+
+with tempfile.TemporaryDirectory() as tmp:
+    directory = Path(tmp)
+    hashes = {}
+    for name in native_build.NAMES:
+        (directory / name).write_text(name)
+        hashes[name] = native_build.digest(directory / name)
+    record = {"commit": "b" * 40, "sha256": hashes}
+    receipt = directory / "native-build.json"
+    receipt.write_text(json.dumps(record))
+    native_build.verify(directory, record)
+    for name in native_build.NAMES:
+        path = directory / name
+        path.write_text("modified")
+        # A modified local receipt must not authorize changed bytes.
+        receipt.write_text(json.dumps({"sha256": {name: native_build.digest(path)}}))
+        try:
+            native_build.verify(directory, record)
+        except ValueError as error:
+            assert name in str(error)
+        else:
+            raise AssertionError("Altered native file accepted")
+        path.write_text(name)
+print("Both native file tamper checks passed")

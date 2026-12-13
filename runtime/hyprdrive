@@ -73,7 +73,7 @@ def cmd_power(verb):
         print("PXLdrive is %s (%s)." % ("loaded" if on else "not loaded", so))
         return 0 if on else 3
     if verb in ("load", "reload") and not so.exists():
-        print("%s is not there: install PXLdrive first (`./install.py --apply` in your checkout)." % so)
+        print("%s is not there: install PXLdrive first (`./install.py --apply --commit <reviewed-sha>` in your checkout)." % so)
         return 1
     if hyprland_replaced():
         print("Hyprland was updated since you logged in, and a plugin cannot be loaded into it until you log out and back in.")

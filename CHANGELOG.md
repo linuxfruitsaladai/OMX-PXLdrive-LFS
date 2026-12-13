@@ -4,6 +4,7 @@ PXLdrive is a modified version of Hyprdrive by dragosol.
 
 ## 0.2.2
 
+- Build the compositor library and input helper from the selected commit, with an independent rebuild check for installed files.
 - Open all four components from one PXLdrive bar icon and searchable sidebar.
 - Add a Window Switcher editor with per-user TOML overrides and theme reset.
 - Keep both overview launch actions in the context menu and preserve the existing shortcuts.

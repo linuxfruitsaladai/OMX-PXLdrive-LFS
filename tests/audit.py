@@ -16,12 +16,7 @@ for path in files:
     if os.fsencode(Path.home()) + b"/" in data:
         raise ValueError(f"Local home path: {path}")
     if data.startswith(b"\x7fELF"):
-        counts["ELF"] += 1
-        if str(path) not in {"runtime/hyprdrive.so", "runtime/hyprdrive-ime"}:
-            raise ValueError(path)
-        headers = subprocess.check_output(["readelf", "-Wl", path])
-        assert b"GNU_RELRO" in headers
-        assert all(b"RWE" not in l for l in headers.splitlines() if b"GNU_STACK" in l)
+        raise ValueError(f"Prebuilt ELF files are forbidden: {path}")
     elif data.startswith(b"MZ"):
         counts["PE fixtures"] += 1
         assert path.is_relative_to("modules/overview/tests/fixtures/identity")

@@ -45,27 +45,15 @@ Use the [sampling guide](README.md#measure-cpu-memory-and-animation) with a fixe
 
 Build from an independent checkout. Use a C++23 compiler supporting the Makefile's embed flags, GNU Make, pkg-config, binutils and matching Hyprland development headers. The Makefile queries pixman, DRM, Hyprland, Pango/Cairo, libinput, udev, Wayland, xkbcommon, systemd, GIO and Lua. Its Lua detection script selects the ABI used by the compositor. The input helper also needs Wayland client development files and the protocol scanner.
 
-```sh
-(
-  set -eu
-  cd modules/overview
-  pkg-config --modversion hyprland
-  sh scripts/lua_pc.sh
-  SCROLLOVERVIEW_BUILD_VERSION=0.2.1 make -j2 hyprdrive.so
-  bash scripts/symcheck.sh
-  bash scripts/keycheck.sh
-)
+The release path is [native_build.py](native_build.py). It exports the selected commit’s Makefile, Hyprland version file, scripts, C++ sources, embedded assets, C helper and Wayland protocol definitions. GNU Make builds the library and helper in one temporary tree. A build-local precompiled header speeds up C++ compilation. The build runs symbol and key checks, strips both outputs and checks their ELF stack and RELRO flags. No existing build directory or runtime binary is reused.
+
+Use a clean checkout of the independently reviewed 40-character commit. Run the following in a compatible Omarchy session to exercise two fresh builds against an isolated test home. It takes longer than the fixture-based installer suite.
+
+```bash
+tests/native.sh "$reviewed"
 ```
 
-Stop if the subshell fails. The symbol check looks for providers for unresolved native symbols. The key check covers configuration registration and use. Neither establishes binary compatibility by itself. For an input-helper change, build `make -C modules/overview .build/hyprdrive-ime` separately.
-
-After testing the candidate in a disposable session, stage it inside the checkout. The following only replaces the checkout artifact. Do not point this at the installed native library.
-
-```sh
-strip --strip-unneeded -o runtime/hyprdrive.so.new modules/overview/hyprdrive.so &&
-  chmod 755 runtime/hyprdrive.so.new &&
-  mv runtime/hyprdrive.so.new runtime/hyprdrive.so
-```
+The integration test compares both installed binaries with the second build. The compiler, system headers, linker, scanner, Git and local OS remain trusted inputs. This is local rebuild verification. The JSON record is unsigned. Follow the [installed verification steps](README.md#verify-both-installed-native-files) for a real profile.
 
 For a different Hyprland build, review API changes before compiling and test against that exact running compositor. Record the tested version and commit in `hyprland.json`. Keep the manifest, native build version and CLI version strings synchronized. The integration patches are historical records. Do not apply them again.
 
@@ -76,7 +64,7 @@ For a different Hyprland build, review API changes before compiling and test aga
 | `tests/inventory.sh` | Regenerates the installable file list and digests. Review every new file, including assets matched by globs. |
 | `tests/check.sh` | Temporary-home install and migration, repeat installation, destination link guard, Quickshell loading, manifest, Lua and geometry checks. |
 | `tests/motion.sh` | Node logic and spring tests, offscreen switcher and drag tests, Lua layout checks and native motion and grid tests. |
-| `python3 tests/audit.py` | Checks tracked files, basic file permissions and types, local paths, script syntax, ELF headers and root document links. Run after staging new files. |
+| `python3 tests/audit.py` | Checks tracked files, basic file permissions and types, local paths, script syntax and root document links, and rejects tracked ELF files. Run after staging new files. |
 | `./install.py` | Validates the shell manifest, live Hyprland version and commit, and release payload. No deployment occurs without the apply flag. |
 
 The root README, credits, changelog, audit and contribution guide are installed files. A documentation-only change to any of them requires both checksum lists to be refreshed. Generate the payload list first. Stage all intended files, then generate the repository inventory last so it includes the updated payload list. Inspect the staged diff and run `sha256sum --quiet -c SHA256SUMS` from a clean clone. The full list deliberately excludes itself.

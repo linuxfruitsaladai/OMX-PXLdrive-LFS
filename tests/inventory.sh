@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 sha256sum manifest.json Panel.qml i18n/en.json LICENSE CREDITS.md CONTRIBUTING.md README.md AUDIT.md CHANGELOG.md \
     config/hypr/*.lua config/hypr/hyprdrive/*.lua config/hyprdrive/{dock-apps,dock-folders,panel.json,stacks} \
     config/omalattice/{config.lua,workspaces} config/tricky-tiles.json \
-    runtime/{agent-run,hd-layout-cycle,hdpanel,hyprdrive,hyprdrive-ime,hyprdrive.so,scratchpad-symbolic.svg} \
+    runtime/{agent-run,hd-layout-cycle,hdpanel,hyprdrive,scratchpad-symbolic.svg} \
     modules/{grid,motion,switcher,overview}/LICENSE modules/overview/{NOTICE.md,LICENSE.BSD} \
     modules/grid/*.qml modules/grid/{layout,integration}/*.lua \
     modules/overview/{OverviewButton.qml,Settings.qml,Schema.js,Model.js,pxl.svg} \

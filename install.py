@@ -11,6 +11,8 @@ import shutil
 import subprocess
 import tempfile
 
+import native_build
+
 ROOT = Path(__file__).resolve().parent
 CONFIG = ROOT / "config"
 ID = "omx.pxldrive"
@@ -47,7 +49,8 @@ def merge(shell):
     return json.dumps(shell, indent=2, ensure_ascii=False) + "\n"
 
 
-def install(home):
+def install(home, outputs, record):
+    native_build.verify(outputs, record)
     config = home / ".config"
     state = home / ".local/state"
     shell = config / "omarchy/shell.json"
@@ -77,6 +80,12 @@ def install(home):
             files[config / rel.relative_to("config")] = path
         elif rel.parts[0] != "config" and ROOT != destination.resolve():
             files[destination / rel] = path
+    native_dir = home / ".local/lib/hyprdrive"
+    for name in (*native_build.NAMES, "native-build.json"):
+        dst = native_dir / name
+        if dst in files:
+            raise ValueError(f"Native files cannot come from the payload: {name}")
+        files[dst] = outputs / name
     files[config / "omarchy/tricky-tiles.json"] = CONFIG / "tricky-tiles.json"
     files[config / "omalattice/config.lua"] = CONFIG / "omalattice/config.lua"
     files[state / "omalattice/workspaces"] = CONFIG / "omalattice/workspaces"
@@ -123,6 +132,9 @@ def install(home):
                 else:
                     new.write_text(source)
                     new.chmod(0o600)
+                if dst.parent == native_dir and dst.name in native_build.NAMES:
+                    if native_build.digest(new) != record["sha256"][dst.name]:
+                        raise ValueError(f"Staged binary differs from build: {dst}")
                 staged.append((dst, new, previous))
 
         attempted = []
@@ -131,6 +143,7 @@ def install(home):
                 dst, new, previous = entry
                 attempted.append(entry)
                 os.replace(new, dst)
+            native_build.verify(native_dir, record)
         except BaseException as failure:
             errors = []
             for dst, new, previous in reversed(attempted):
@@ -156,7 +169,10 @@ def interrupt_install(signum, frame):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apply", action="store_true", help="write profile and back up replaced files")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--verify-native", action="store_true", help="rebuild and compare installed native files")
+    parser.add_argument("--commit", help="independently reviewed full Git commit ID")
+    action.add_argument("--apply", action="store_true", help="write profile and back up replaced files")
     args = parser.parse_args()
     subprocess.run(["omarchy-plugin-validate", str(ROOT)], check=True)
     expected = json.loads((ROOT / "hyprland.json").read_text())
@@ -164,10 +180,22 @@ if __name__ == "__main__":
     if any(live.get(k) != v for k, v in expected.items()):
         parser.error("Hyprland build differs from the captured native plugin. Rebuild first.")
     list(payload())
-    if args.apply:
+    if args.apply or args.verify_native:
+        if not args.commit or len(args.commit) != 40 or native_build.git("rev-parse", "HEAD") != args.commit:
+            parser.error("Pass --commit with the full reviewed SHA matching this checkout.")
+        if native_build.git("status", "--porcelain", "--untracked-files=all"):
+            parser.error("Use a clean checkout of the reviewed commit.")
         for sig in (signal.SIGTERM, signal.SIGHUP):
             signal.signal(sig, interrupt_install)
-        install(Path.home())
-        print("Log out and back in to activate PXLdrive.")
+        with tempfile.TemporaryDirectory(prefix="pxldrive-native-") as folder:
+            outputs = Path(folder)
+            record = native_build.build(outputs, args.commit)
+            print(json.dumps(record, indent=2))
+            if args.verify_native:
+                native_build.verify(Path.home() / ".local/lib/hyprdrive", record)
+                print("Both installed native files match the fresh build.")
+            else:
+                install(Path.home(), outputs, record)
+                print("Log out and back in to activate PXLdrive.")
     else:
-        print("Manifest and Hyprland build match. Use --apply to install.")
+        print("Manifest and Hyprland build match. Use --apply --commit <reviewed-sha> to build and install.")
