@@ -476,7 +476,7 @@ sections.splice(2, 0,
   { id: "grid", title: "Spatial Layout", icon: "", subtitle: "Grid sizes, gaps, peeks and gestures", custom: true, cards: [] },
   { id: "switcher", title: "Window Switcher", icon: "", subtitle: "Alt + Tab cards, scratchpads and previews", custom: true, cards: [] },
   { id: "motion", title: "Window Motion", icon: "", subtitle: "Animation presets, swipes and battery profiles", custom: true, cards: [] })
-sections.push({ id: "about", title: "About & Credits", icon: "", subtitle: "The people behind PXLdrive", custom: true, cards: [] })
+sections.push({ id: "about", title: "About PXLdrive", icon: "", subtitle: "Version, shortcuts and project links", custom: true, cards: [] })
 
 var links = [
   { label: "GitHub", detail: "github.com/dragosol", icon: "", url: "https://github.com/dragosol" },

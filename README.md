@@ -2,7 +2,7 @@
   <img src="assets/pxldrive.png" width="100%" alt="A lime on roller skates and a peach on a hoverboard deliver windows through the PXLdrive galaxy">
 </p>
 
-<h1 align="center">🥗🛼 OMX-PXLdrive-LFS</h1>
+<h1 align="center">🥗🛼 PXLdrive</h1>
 <p align="center">
   <b>You left the terminal two windows east and one peach south.</b><br>
   A spatial desktop for Omarchy with one grid, one switcher and a very busy lime.<br>
@@ -179,7 +179,7 @@ The native overview also has three-finger defaults. Omarchy and custom gesture r
 
 ### Find the right control
 
-Left-click the **PXLdrive** icon for settings. Right-click it for **Open Overview**, **Applications Only**, settings, credits or the option to hide the icon. To recover a hidden icon, run `omarchy-shell omx.pxldrive open` and turn on **General → Show tray icon**.
+Left-click the **PXLdrive** icon for settings. Right-click it for **Open Overview**, **Applications Only**, settings, About PXLdrive or the option to hide the icon. To recover a hidden icon, run `omarchy-shell omx.pxldrive open` and turn on **General → Show tray icon**.
 
 Scroll the sidebar or use the arrow keys to select a page. **Alt + 1** through **Alt + 9** jump to the first nine pages. **Ctrl + F** searches overview settings and the titles and descriptions of the integrated pages. Press **Escape** to leave search or close the panel.
 
@@ -191,7 +191,7 @@ Scroll the sidebar or use the arrow keys to select a page. **Alt + 1** through *
 | Window Motion | Window and workspace movement, battery profiles, animation comparisons and optional swipes. |
 | Animation, Motion blur, Performance | Overview effects, transitions and power settings. |
 | Gestures, Keybinds, Mosaic | Overview input, shortcuts and the experimental Mosaic layout. |
-| About & Credits | Component authors and a link to the project licenses. |
+| About PXLdrive | Installed version, keyboard shortcuts and a link to [contributors and licenses](CREDITS.md). |
 
 **Overview and dock.** In Overview, keep **Tap Super to open** and **Desktop strip** enabled for the standard full view. The application layer suppresses the strip independently. The bundled overview scale is 0.82 and workspace gap is 40. Adjust **Overview size** for card size and **Search and strip size** for those controls. Window menus and hold-to-swap have separate switches. The experimental Mosaic layout is independent of the spatial grid.
 
@@ -394,6 +394,8 @@ See the [contributor guide](CONTRIBUTING.md) for the startup sequence, rendering
 
 
 ## Credits
+
+PXLdrive combines the work of the projects below. The distributed settings panel retains the original Hyprdrive name, signature and links under its [attribution terms](modules/overview/NOTICE.md). These labels live inside the single PXLdrive plugin. You do not need to install any of the four projects separately.
 
 | Ingredient | Creator |
 | --- | --- |

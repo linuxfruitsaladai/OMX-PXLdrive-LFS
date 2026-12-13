@@ -2486,6 +2486,15 @@ Item {
             Behavior on opacity { NumberAnimation { duration: root.slow; easing.type: Easing.OutCubic } }
             Text {
               textFormat: Text.PlainText
+              text: "PXLdrive"
+              color: root.accent
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.heading + Style.space(3)
+              font.weight: Font.Bold
+              font.letterSpacing: -0.3
+            }
+            Text {
+              textFormat: Text.PlainText
               text: "Hyprdrive"
               color: root.fg
               font.family: root.fontFamily
@@ -3363,11 +3372,9 @@ Item {
                 model: [
                   "PXLdrive" + (root.host && root.host.version ? " · " + root.host.version : ""),
                   "PXLdrive is a modified version of Hyprdrive by dragosol.",
-                  "Overview and dock · dragosol, Hypr Development, scrolloverview and Hyprdrive contributors",
-                  "Omalattice · MaCleod Walker, kirollosatef, Omalattice and Hyprscroll2D contributors",
-                  "Fathom · Maarten Tolhuijs",
-                  "Tricky Tiles · denonmaryland",
-                  "Integration · PXLdrive contributors"
+                  "Super   ·   Workspace overview",
+                  "Super + Tab   ·   Applications on the current workspace",
+                  "Alt + Tab   ·   Window switcher"
                 ]
                 Text {
                   required property string modelData
@@ -3381,7 +3388,7 @@ Item {
                 }
               }
               GhostButton {
-                label: "Source and licenses"
+                label: "Contributors and licenses"
                 onActivated: Qt.openUrlExternally("https://github.com/linuxfruitsaladai/OMX-PXLdrive-LFS/blob/main/CREDITS.md")
               }
             }
