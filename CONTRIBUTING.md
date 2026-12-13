@@ -9,3 +9,76 @@ PXLdrive is a modified version of Hyprdrive by dragosol. Work from the repositor
 5. Update the version, changelog, attribution and SHA256SUMS before release. Verify the archive from a clean clone. Keep private window titles, machine paths and session data out of commits.
 
 Run `tests/motion.sh` for offscreen, JavaScript, Lua and native motion tests. After reviewing payload changes run `tests/inventory.sh`, stage the release, then run `python3 tests/audit.py`. Refresh the full inventory using `git ls-files -z -- ':!SHA256SUMS' | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS`. Check the staged diff before committing.
+
+## Runtime map
+
+| Area | Start here | What to follow |
+| --- | --- | --- |
+| Shell registration | `manifest.json`, `Panel.qml` | Three entry points share one enabled ID. The bar holds the launcher and child controls. |
+| Configuration | `install.py`, `config/hypr/hyprdrive.lua` | Profile placement, backup, numbered native fragments, motion loader and final shortcut bridge. |
+| Grid | `modules/grid/Service.qml`, `integration/plugin.lua` under that module | Bootstrap on shell start and compositor reload, restore workspace selection, register grid behavior and publish state. |
+| Overview | `modules/overview/src/overview/` | Open and close lifecycle, workspace cards, previews and drag targets. |
+| Switcher | `modules/switcher/hypr/fathom.lua`, `modules/switcher/src/Fathom.qml` | Alt chord, temporary submap, focus history, capture tickets and overlay lifetime. |
+| Motion | `modules/motion/TrickyTiles.qml`, `helpers/control.py`, `hypr/module.lua` under that module | The panel edits the model. The helper renders the Lua rules. The preview uses the shared spring equations. |
+
+### Startup and ownership
+
+The native fragment loader reads numbered Lua files in order. The 00 fragment loads the native library during config parsing and defines the loaded check. Theme, geometry, rules and keys follow. The 40 fragment contains generated panel bindings. The separate motion loader applies switching preferences. The final lattice bridge loads switcher keys, exposes the native overview function and binds Super + Tab when the plugin is present.
+
+The shell loads the grid service independently of the bar. Its delayed bootstrap invokes the layout integration through Hyprland and repeats after config reload. The switcher overlay stays available to receive shortcuts. Keep the shell ID, native plugin name, Lua layout ID and IPC targets distinct. Renaming just one of these without updating its callers can disable input even when the UI still loads.
+
+### Preview and drag invariants
+
+- `OverviewOpen.cpp` selects the native mode. The `apps all` action requests the application layer across participating monitors. `toggle all` requests the full view. Keep the saved strip preference intact while the application mode is active.
+- `LatticeFit.hpp` computes one bounding rectangle from valid target geometry. Scaling both axes uniformly preserves relative positions and holes. `GridLayout.cpp` and `OverviewStrip.cpp` use the spatial path only on matching workspaces. Test a tall grid as well as a wide one.
+- `OverviewStrip.cpp` shares a fit during a cell traversal. Drawing and pointer hit testing must use the same coordinate system. Avoid retaining compositor window references after the pass.
+- `OverviewDrag.cpp` and `LatticeDrop.hpp` choose horizontal and vertical anchors independently for same-workspace grid drops. Check empty cells, occupied cells, outside edges, a window closing during dragging and cross-workspace drops. Keep the standard non-grid path working.
+- The layout's own thumbnail view and the native application layer have independent rendering paths. A change to fallback tile sizing may have no effect on the native overview.
+
+### CPU and memory checks
+
+Keep the grid refresh timer dormant while the layout overlay is closed. Preserve the event-driven refresh on entry and during gestures. Switcher grabs finish asynchronously. Reject outdated results after a window has closed or an address has been reused. The 16-entry snapshot bound applies to retained images and is separate from in-flight work. Motion preview settings should update when the controls change without recalculating the spring definition every frame.
+
+Use the [sampling guide](README.md#measure-cpu-memory-and-animation) with a fixed output configuration. Compare before and after with the same windows. Report the build that actually loaded, the sampling interval, CPU units and memory metric. Separate desktop-wide results from isolated tests. A passing math test cannot establish on-screen frame pacing.
+
+## Native rebuild
+
+Build from an independent checkout. Use a C++23 compiler supporting the Makefile's embed flags, GNU Make, pkg-config, binutils and matching Hyprland development headers. The Makefile queries pixman, DRM, Hyprland, Pango/Cairo, libinput, udev, Wayland, xkbcommon, systemd, GIO and Lua. Its Lua detection script selects the ABI used by the compositor. The input helper also needs Wayland client development files and the protocol scanner.
+
+```sh
+(
+  set -eu
+  cd modules/overview
+  pkg-config --modversion hyprland
+  sh scripts/lua_pc.sh
+  SCROLLOVERVIEW_BUILD_VERSION=0.2.1 make -j2 hyprdrive.so
+  bash scripts/symcheck.sh
+  bash scripts/keycheck.sh
+)
+```
+
+Stop if the subshell fails. The symbol check looks for providers for unresolved native symbols. The key check covers configuration registration and use. Neither establishes binary compatibility by itself. For an input-helper change, build `make -C modules/overview .build/hyprdrive-ime` separately.
+
+After testing the candidate in a disposable session, stage it inside the checkout. The following only replaces the checkout artifact. Do not point this at the installed native library.
+
+```sh
+strip --strip-unneeded -o runtime/hyprdrive.so.new modules/overview/hyprdrive.so &&
+  chmod 755 runtime/hyprdrive.so.new &&
+  mv runtime/hyprdrive.so.new runtime/hyprdrive.so
+```
+
+For a different Hyprland build, review API changes before compiling and test against that exact running compositor. Record the tested version and commit in `hyprland.json`. Keep the manifest, native build version and CLI version strings synchronized. The integration patches are historical records. Do not apply them again.
+
+## Test and release sequence
+
+| Command | Coverage |
+| --- | --- |
+| `tests/inventory.sh` | Regenerates the installable file list and digests. Review every new file, including assets matched by globs. |
+| `tests/check.sh` | Temporary-home install and migration, repeat installation, destination link guard, Quickshell loading, manifest, Lua and geometry checks. |
+| `tests/motion.sh` | Node logic and spring tests, offscreen switcher and drag tests, Lua layout checks and native motion and grid tests. |
+| `python3 tests/audit.py` | Checks tracked files, basic file permissions and types, local paths, script syntax, ELF headers and root document links. Run after staging new files. |
+| `./install.py` | Validates the shell manifest, live Hyprland version and commit, and release payload. No deployment occurs without the apply flag. |
+
+The root README, credits, changelog, audit and contribution guide are installed files. A documentation-only change to any of them requires both checksum lists to be refreshed. Generate the payload list first. Stage all intended files, then generate the repository inventory last so it includes the updated payload list. Inspect the staged diff and run `sha256sum --quiet -c SHA256SUMS` from a clean clone. The full list deliberately excludes itself.
+
+For a bug report include the exact revision, layout, number of outputs, scaling, refresh rate, action sequence, expected behavior and actual behavior. Redact window titles, personal paths and private workspace names. For motion issues include the test duration, frame percentiles and whether the problem occurs on AC, battery or both.
