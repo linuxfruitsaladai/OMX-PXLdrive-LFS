@@ -1,4 +1,5 @@
 // Original motion diagrams. Run from the project root with node assets/render.mjs.
+import {settingsFrame} from './settings.mjs'
 import {execFileSync as run} from 'node:child_process'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -17,16 +18,19 @@ function card(i,x,y,k){
  for(let j=0;j<4;j++) body+=rect(14,34+j*12,25+(i*31+j*17)%92,4,j===0?c:'#63628a')
  return '<g transform="translate('+x+' '+y+') scale('+k+')">'+body+'</g>'
 }
-const modes=['overview','grid','switcher']
+const modes=['overview','grid','switcher','spacing','row-view','presets']
 try {
  for(const [mode,name] of modes.entries()){
+  if(process.argv.length>2 && !process.argv.slice(2).includes(name))continue
   const files=[]
-  for(let f=0;f<72;f++){
+  for(let f=0;f<(mode<3?72:100);f++){
    const t=smooth((f-6)/21)-smooth((f-46)/21)
    let img=rect(0,0,640,384,ink)
    for(let i=0;i<30;i++)for(let j=0;j<15;j++)img+=rect(10+i*22,52+j*22,2,2,'#373459')
    img+=label(22,30,'PXLdrive  /  '+name,colors[mode],17)+label(474,30,['SUPER','SUPER + TAB','ALT + TAB'][mode],'#fff3db',16)
-   if(mode===0){
+   if(mode>=3){
+    img=settingsFrame(mode,f,{colors,ink,rect,label,card,smooth,slide})
+   }else if(mode===0){
     for(let i=0;i<3;i++){
      img+=rect(117+i*140,-75+131*t,125,61,i===1?colors[0]:'#504678',6)
      for(let j=0;j<3;j++)img+=rect(123+i*140+j*38,-68+131*t,35,46,'#241d43',3)
@@ -49,6 +53,10 @@ try {
    run('rsvg-convert',['-o',path],{input:'<svg xmlns="http://www.w3.org/2000/svg" width="640" height="384">'+img+'</svg>'})
    files.push(path)
   }
-  run('magick',['-delay','5','-loop','0',...files,'-layers','Optimize','assets/'+name+'.gif'])
+  if(mode>=3) {
+    run('ffmpeg',['-v','error','-y','-framerate','20','-i',dir+'/%d.png',
+      '-filter_complex','split[a][b];[a]palettegen[p];[b][p]paletteuse=dither=none',
+      '-loop','0','assets/'+name+'.gif'])
+  } else run('magick',['-delay','5','-loop','0',...files,'-layers','Optimize','assets/'+name+'.gif'])
  }
 } finally {rmSync(dir,{recursive:true})}

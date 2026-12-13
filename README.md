@@ -28,7 +28,7 @@ spring = "360 ms, 25% bounce, 45% workspace travel"
 
 ## Showcase
 
-These three animated diagrams show the controls. The gallery below shows the original projects in action.
+Start with the keyboard shortcuts below. For illustrated settings demos, jump to [grid spacing](#grid-settings), [Alt + Tab layouts](#switcher-appearance) or [motion presets](#animation-and-power).
 
 <p align="center"><img src="assets/overview.gif" width="76%" alt="Super fits the current grid below the workspace strip"></p>
 
@@ -148,7 +148,7 @@ Start on workspace 1 or 2 with three ordinary tiled windows. The profile selects
 2. From the desktop press **Super + Tab**. The workspace strip disappears. Look for the same relative window positions and the empty cells between them. Search and the dock remain available.
 3. Drag a preview to an empty position. PXLdrive chooses the nearest column and row independently. For example, a browser can sit under the editor and beside a terminal even when no window previously occupied that intersection. Drop on an occupied grid cell to exchange positions. Use the full view for a workspace target.
 4. Hold **Alt** and press **Tab** twice. Release Alt to focus the highlighted window. A quick tap can switch immediately without drawing the field. This view follows focus history, so its order will differ from your spatial arrangement.
-5. Open the grid control beside **PXL**. Adjust the horizontal gap and move focus with **Super + Arrow**. The spacing changes while the relative order stays intact.
+5. Click the **PXLdrive** bar icon and select **Spatial Layout**. Adjust the horizontal gap and move focus with **Super + Arrow**. The spacing changes while the relative order stays intact.
 
 If the grid does not appear, run `hyprctl activeworkspace` and look for `tiledLayout: lua:omalattice`. Use **Super + L** on a regular workspace to cycle through dwindle, scrolling and the spatial grid. Ordinary scrolling is a separate layout.
 
@@ -220,6 +220,10 @@ The initial dock references Google Chrome, Foot, ChatGPT and Downloads. The inst
 
 ### Grid settings
 
+Open **Spatial Layout → Horizontal gap**. Each click on **+** adds 2 px between columns. The windows stay in their assigned cells.
+
+<p align="center"><img src="assets/spacing.gif" width="640" alt="Horizontal gap increases from 12 to 24 pixels while three apps keep their order"></p>
+
 Spatial Layout writes differences from the defaults into `~/.config/omalattice/config.lua`. This profile overrides one upstream default, `workspace_swipe`. Keep it when copying an example. Values below describe the shipped profile.
 
 | Option | Initial value | Meaning |
@@ -250,6 +254,10 @@ Use **Reload Hyprland** in Spatial Layout after changing gesture registration. M
 
 ### Switcher appearance
 
+Turn on **Window Switcher → Arrange cards in a row**, then hold **Alt** and tap **Tab**. The selection stays centered. Turn it off to return to the stack.
+
+<p align="center"><img src="assets/row-view.gif" width="640" alt="The Alt + Tab stack spreads into a row with the selected window in the center"></p>
+
 Use **Window Switcher** to edit the eight options below. **Restore theme settings** removes those overrides while preserving unrelated keys. The editor requires a regular file with valid TOML and a standard `[fathom]` section if one already exists. To configure manually, merge the following example into `~/.config/omarchy/shell.toml`. If the section exists, edit it in place. The installer leaves this file alone.
 
 ```toml
@@ -268,7 +276,11 @@ The standard layout is a depth stack. The example centers the selection in a row
 
 ### Animation and power
 
-Motion starts with the Lively feel, 360 ms duration, 25% bounce, 45% workspace travel, horizontal workspace movement and focus fade. Its scope is switching. Power saver and swipe management start off. Use **Compare** to preview the difference before invoking **Try it on my desktop**, which actually steps between windows and workspaces.
+In **Window Motion**, switch from **Lively** to **Snappy**. The duration drops from 360 to 210 ms and bounce drops from 25% to 5%. Use **Compare** to see the difference.
+
+<p align="center"><img src="assets/presets.gif" width="640" alt="A browser moves between two positions with Lively and Snappy spring presets"></p>
+
+The default **Lively** preset uses 45% workspace travel, horizontal movement and focus fade. Power saver and swipe management start off. **Try it on my desktop** steps through real windows and workspaces.
 
 - For minimal motion, try Reduced. For movement without overshoot, try Glide.
 - For shorter transitions, try Snappy. For more visible bounce, try Lively. The duration control describes the spring, so visible settling also depends on bounce.
@@ -413,4 +425,4 @@ PXLdrive combines the work of the projects below. The distributed settings panel
 | [Fathom](https://github.com/mtolhuys/fathom) · switcher | [Maarten Tolhuijs](https://github.com/mtolhuys) |
 | [Tricky Tiles](https://github.com/denonmaryland/omarchy-tricky-tiles) · springs and previews | [denonmaryland](https://github.com/denonmaryland) |
 
-The gallery images and motion comparisons come from those projects. The banner and three animated diagrams were created for PXLdrive. [Licenses and credits](CREDITS.md) · [Contribute](CONTRIBUTING.md) · [Changes](CHANGELOG.md)
+The gallery images and motion comparisons come from those projects. The banner and six animated diagrams were created for PXLdrive. [Licenses and credits](CREDITS.md) · [Contribute](CONTRIBUTING.md) · [Changes](CHANGELOG.md)
