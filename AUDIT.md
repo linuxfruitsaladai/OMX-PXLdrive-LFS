@@ -1,4 +1,4 @@
-# PXLdrive 0.2.1 review
+# PXLdrive 0.2.2 review
 
 This review covers the tracked repository, installer and animation paths. It combines automated file checks, manual inspection of selected code, offscreen tests and native math tests. It does not certify the code or measure whole-desktop CPU usage, GPU memory, latency or dropped frames.
 
