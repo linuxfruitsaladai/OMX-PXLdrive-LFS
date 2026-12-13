@@ -49,3 +49,61 @@ with tempfile.TemporaryDirectory() as tmp:
         raise AssertionError("linked file was accepted")
     assert linked.is_symlink()
     print("Runtime filter and symlink guard passed")
+
+
+def check_recovery(mode):
+    from unittest.mock import patch
+    import shutil
+
+    with tempfile.TemporaryDirectory() as tmp:
+        home = Path(tmp)
+        shell = home / ".config/omarchy/shell.json"
+        lua = home / ".config/hypr/hyprland.lua"
+        binary = home / ".local/lib/hyprdrive/hyprdrive.so"
+        link = home / ".local/bin/hyprdrive"
+        for path in (shell, lua, binary, link):
+            path.parent.mkdir(parents=True, exist_ok=True)
+        shell.write_text("{}")
+        lua.write_text("-- existing config")
+        binary.write_bytes(b"old library")
+        binary.chmod(0o750)
+        link.symlink_to("../old-cli")
+
+        def snapshot():
+            return {p: os.readlink(p) if p.is_symlink() else (p.read_bytes(), p.stat().st_mode)
+                    for p in home.rglob("*") if (p.is_file() or p.is_symlink())
+                    and not any(part.startswith("pxldrive-backup-") for part in p.parts)}
+
+        before = snapshot()
+        replace, copy = os.replace, shutil.copy2
+        writes = []
+
+        def checked_replace(src, dst):
+            writes.append(dst)
+            if dst == lua and mode == "rename":
+                raise OSError("injected failure")
+            replace(src, dst)
+            if dst == lua and mode == "interrupt" and src.name == "replacement":
+                raise KeyboardInterrupt
+
+        def checked_copy(src, dst, **kwargs):
+            if mode == "copy" and src == lua:
+                raise OSError("injected failure")
+            return copy(src, dst, **kwargs)
+
+        with patch.object(os, "replace", checked_replace), patch.object(shutil, "copy2", checked_copy):
+            try:
+                installer["install"](home)
+            except (OSError, KeyboardInterrupt) as error:
+                assert isinstance(error, KeyboardInterrupt) if mode == "interrupt" else str(error) == "injected failure"
+            else:
+                raise AssertionError("Expected injected failure")
+        assert (not writes) if mode == "copy" else (shell in writes and binary in writes)
+        assert snapshot() == before, mode
+        backup = next((home / ".local/state").glob("pxldrive-backup-*"))
+        assert (backup / binary.relative_to(home)).read_bytes() == b"old library"
+
+
+for mode in ("copy", "rename", "interrupt"):
+    check_recovery(mode)
+print("Staging failure, late rename failure and interrupt recovery passed")

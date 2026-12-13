@@ -372,6 +372,8 @@ Use [the same pinned installation procedure](#select-a-reviewed-commit) with the
 
 ## Rollback
 
+Before replacing any file, the installer stages the entire profile and prepares rollback copies. If replacement fails or a normal interrupt occurs, it restores earlier files in reverse order and removes newly installed files. Power loss, a forced kill or a second failure during recovery can still require manual restoration. Empty directories may remain.
+
 Each application backs up replaced files under ~/.local/state/pxldrive-backup-* and records new paths in created.txt. Review that list before removing added files, restore the saved .config and .local trees into your home, then sign out and back in. Changes made after the backup must be merged manually.
 
 ### Inspect before restoring

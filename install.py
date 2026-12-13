@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Install the captured PXLdrive profile into an existing Omarchy home."""
 import argparse
+from contextlib import ExitStack
+import signal
 import hashlib
 import json
 import os
@@ -95,18 +97,25 @@ def install(home):
     state.mkdir(parents=True, exist_ok=True)
     backup = Path(tempfile.mkdtemp(prefix="pxldrive-backup-", dir=state))
     print("Backup", backup)
-    with (backup / "created.txt").open("w") as created:
-        for dst, source in files.items():
-            relative = dst.relative_to(home)
-            if dst.exists() or dst.is_symlink():
-                old = backup / relative
-                old.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(dst, old, follow_symlinks=False)
-            else:
-                print(relative, file=created)
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(dir=dst.parent) as tmp:
-                new = Path(tmp) / dst.name
+    # Prepare replacements and rollback copies on each destination filesystem.
+    # Keep the permanent backup independent of the temporary rollback files.
+    with ExitStack() as stack:
+        staged = []
+        with (backup / "created.txt").open("w") as created:
+            for dst, source in files.items():
+                relative = dst.relative_to(home)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                tmp = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=dst.parent)))
+                previous = None
+                if dst.exists() or dst.is_symlink():
+                    old = backup / relative
+                    old.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(dst, old, follow_symlinks=False)
+                    previous = tmp / "previous"
+                    shutil.copy2(old, previous, follow_symlinks=False)
+                else:
+                    print(relative, file=created)
+                new = tmp / "replacement"
                 if source is None:
                     new.symlink_to("../lib/hyprdrive/hyprdrive")
                 elif isinstance(source, Path):
@@ -114,7 +123,35 @@ def install(home):
                 else:
                     new.write_text(source)
                     new.chmod(0o600)
+                staged.append((dst, new, previous))
+
+        attempted = []
+        try:
+            for entry in staged:
+                dst, new, previous = entry
+                attempted.append(entry)
                 os.replace(new, dst)
+        except BaseException as failure:
+            errors = []
+            for dst, new, previous in reversed(attempted):
+                try:
+                    # A signal can arrive after rename but before Python returns.
+                    if os.path.lexists(new):
+                        continue
+                    if previous is None:
+                        dst.unlink(missing_ok=True)
+                    else:
+                        os.replace(previous, dst)
+                except OSError as error:
+                    errors.append(f"{dst}: {error}")
+            if errors:
+                raise RuntimeError(f"Rollback incomplete. Restore from {backup}: " +
+                                   " | ".join(errors)) from failure
+            raise
+
+
+def interrupt_install(signum, frame):
+    raise InterruptedError(f"Installation interrupted by signal {signum}")
 
 
 if __name__ == "__main__":
@@ -128,6 +165,8 @@ if __name__ == "__main__":
         parser.error("Hyprland build differs from the captured native plugin. Rebuild first.")
     list(payload())
     if args.apply:
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(sig, interrupt_install)
         install(Path.home())
         print("Log out and back in to activate PXLdrive.")
     else:
