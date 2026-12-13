@@ -1,0 +1,13 @@
+diff --git a/src/overview/OverviewSearchStep.cpp b/src/overview/OverviewSearchStep.cpp
+index 285d77f..ddae9bf 100644
+--- a/src/overview/OverviewSearchStep.cpp
++++ b/src/overview/OverviewSearchStep.cpp
+@@ -119,7 +119,7 @@ void COverview::renderSearch(PHLMONITOR monitor, float renderScale) {
+     // strip makes room for it the way it does for results.
+     const float TARGET = Search::bandTarget(m_search, FRAME, monitor);
+     if (std::abs(resultsBand->goal() - TARGET) > 0.5F)
+-        *resultsBand = TARGET;
++        (void)0; // CONTROL band_target: *resultsBand = TARGET;
+ 
+     const float WIDTH_TARGET = Search::widthTarget(FRAME, monitor);
+     // Grow from the pill, not from 0: a 0→span ease spends its first frames

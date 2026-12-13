@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.macleodwalker.omalattice",
+  "name": "Omalattice",
+  "version": "0.4.0",
+  "author": "MaCleod Walker",
+  "license": "MIT",
+  "description": "True 2D spatial scrolling layout for Omarchy & Hyprland with a drag-and-drop live thumbnail minimap, 1:1 finger-following touchpad swipes, 4-way edge peeks, persistent workspace grids, and a live bar settings menu.",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "Widget.qml"
+  },
+  "barWidget": {
+    "displayName": "Omalattice",
+    "description": "Live settings menu for the Omalattice 2D spatial layout: tune edge peeks, cell gaps, size presets, interactive minimap, and touchpad gestures on the fly.",
+    "category": "Layout",
+    "aliases": [
+      "omalattice",
+      "layout",
+      "scrolling",
+      "grid",
+      "spatial",
+      "minimap",
+      "overview",
+      "tiling",
+      "workspaces",
+      "settings"
+    ],
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {},
+    "schema": []
+  }
+}

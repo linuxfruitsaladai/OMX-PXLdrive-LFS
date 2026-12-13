@@ -1,0 +1,13 @@
+diff --git a/src/search/SearchInput.cpp b/src/search/SearchInput.cpp
+index d095252..b9851f9 100644
+--- a/src/search/SearchInput.cpp
++++ b/src/search/SearchInput.cpp
+@@ -211,7 +211,7 @@ bool handleSearchPress(Search::CSession& S, uint32_t keycode) {
+                     overview->close();
+             return true;
+         }
+-        S.query.text.clear();
++        // CONTROL esc_clear: S.query.text.clear();
+         S.query.active = false;
+         S.nav.zone = EOverviewNavZone::Tile;
+         S.nav.selection = -1;

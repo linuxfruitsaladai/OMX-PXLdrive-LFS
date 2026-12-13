@@ -1,0 +1,480 @@
+diff --git i/src/core/Config.cpp w/src/core/Config.cpp
+index 43ad113..ef55d1c 100644
+--- i/src/core/Config.cpp
++++ w/src/core/Config.cpp
+@@ -1,3 +1,4 @@
++#include "LatticeMode.hpp"
+ #include "ConfigParts.hpp"
+ #include <optional>
+ #include "LuaRange.hpp"
+@@ -970,6 +971,8 @@ ETileOrder getOverviewTileOrder() {
+ }
+ 
+ bool getStrip() {
++    if (Hyprdrive::Lattice::appsOnly)
++        return false;
+     static auto& VAL = valueRef<Hyprlang::INT>("plugin:hyprdrive:strip");
+     return *VAL != 0;
+ }
+diff --git i/src/core/ConfigDispatch.cpp w/src/core/ConfigDispatch.cpp
+index 70a7a2f..ea35c01 100644
+--- i/src/core/ConfigDispatch.cpp
++++ w/src/core/ConfigDispatch.cpp
+@@ -35,10 +35,10 @@ SDispatcher* findDispatcher(const std::string_view name) {
+     static SDispatcher registrations[] = {
+         {
+             .name            = "overview",
+-            .argPattern      = std::regex{R"(^(select|tab|(toggle|on|open|enable|off|close|disable)([ \t]+(all|[^ \t"\\]+))?)$)"},
++            .argPattern      = std::regex{R"(^(select|tab|(apps|toggle|on|open|enable|off|close|disable)([ \t]+(all|[^ \t"\\]+))?)$)"},
+             .defaultArg      = "toggle",
+             .typeArgError    = "expected an optional string argument; did you forget quotes around it?",
+-            .invalidArgError = "expected select, tab or toggle/open/close [monitor|all] (aliases: on, enable, off, disable)",
++            .invalidArgError = "expected select, tab or apps/toggle/open/close [monitor|all] (aliases: on, enable, off, disable)",
+             .luaFunction     = [](lua_State* L) { return dispatcherFactoryLua(L, "overview"); },
+             .luaLegacy       = [](lua_State* L) {
+                 Hyprdrive::Compat::noteLegacyUse(Hyprdrive::Compat::ELegacy::LUA, "hl.plugin.scrolloverview.overview");
+diff --git i/src/overview/GridLayout.cpp w/src/overview/GridLayout.cpp
+index 9a305e8..58f27cb 100644
+--- i/src/overview/GridLayout.cpp
++++ w/src/overview/GridLayout.cpp
+@@ -4,6 +4,7 @@
+ #include "OverviewInternal.hpp"
+ 
+ #include "DebugPaths.hpp"
++#include "LatticeWorkspace.hpp"
+ 
+ #include <hyprland/src/desktop/history/WindowHistoryTracker.hpp>
+ 
+@@ -593,6 +594,49 @@ namespace OvInternal {
+         }
+     }
+ 
++    // Keep the output indexed by the original window list. Rendering, drag
++    // targets and pointer picking all consult these same memoized slots.
++    static bool latticeSlots(const PHLWORKSPACE& workspace, const std::vector<PHLWINDOW>& windows,
++                             const std::vector<Vector2D>& sizes, CBox area, float gap, std::vector<CBox>& out) {
++        if (!Hyprdrive::Lattice::active(workspace))
++            return false;
++        Hyprdrive::Lattice::Bounds bounds;
++        std::vector<Vector2D> extras;
++        std::vector<size_t> extraIndices;
++        std::vector<CBox> slots(windows.size());
++        for (size_t i = 0; i < windows.size(); ++i) {
++            const auto& win = windows[i];
++            if (!win->isFloating() && win->m_workspace == workspace) {
++                slots[i] = win->geometricBox(Desktop::View::IGeometric::GEOMETRIC_GOAL);
++                if (bounds.add(slots[i]))
++                    continue;
++            }
++            // Floating and minimized windows have no assigned lattice cell.
++            extras.push_back(sizes[i]);
++            extraIndices.push_back(i);
++        }
++        if (!bounds.valid)
++            return false;
++        if (!extras.empty()) {
++            const double band = area.h * 0.24;
++            const CBox tray{area.x, area.y + area.h - band, area.w, band};
++            area.h -= band + gap;
++            if (area.h <= 1)
++                return false;
++            std::vector<CBox> boxes;
++            Hyprdrive::GridSolve::solve(extras, tray, gap, boxes);
++            if (boxes.size() != extras.size())
++                return false;
++            for (size_t i = 0; i < boxes.size(); ++i)
++                slots[extraIndices[i]] = boxes[i];
++        }
++        for (size_t i = 0; i < slots.size(); ++i)
++            if (!std::binary_search(extraIndices.begin(), extraIndices.end(), i))
++                slots[i] = bounds.project(slots[i], area, gap);
++        out = std::move(slots);
++        return true;
++    }
++
+     // THE POSITION ORDER, onto the walk's (creation-order) members: the first
+     // time this session a desktop's grid is laid out it is dealt from where
+     // each member sat on it as the overview opened (the snapshot's centres --
+@@ -649,7 +693,7 @@ namespace OvInternal {
+         // The dragged window keeps a slot for its OWN query: the drag proxy is sized
+         // off it, and a proxy sized from the N-1 layout would jump the frame the
+         // drag begins. It is absent only from everyone else's layout.
+-        const auto EXCLUDED     = grid().dragExcluded;
++        const auto EXCLUDED     = Hyprdrive::Lattice::active(workspace) ? nullptr : grid().dragExcluded;
+         const bool KEEPEXCLUDED = EXCLUDED && target.get() == EXCLUDED;
+         if (EXCLUDED && !KEEPEXCLUDED)
+             std::erase_if(WINDOWS, [EXCLUDED](const auto& window) { return window.get() == EXCLUDED; });
+@@ -774,7 +818,8 @@ namespace OvInternal {
+             hit->frame        = INDRAW ? FRAME : 0;
+             hit->orderGen     = ORDERGEN;
+ 
+-            Hyprdrive::GridSolve::solve(SIZES, usable, GAP, hit->slots);
++            if (!S.query.text.empty() || !latticeSlots(workspace, WINDOWS, SIZES, usable, GAP, hit->slots))
++                Hyprdrive::GridSolve::solve(SIZES, usable, GAP, hit->slots);
+             hit->valid = !hit->slots.empty();
+         }
+ 
+diff --git i/src/overview/OverviewDrag.cpp w/src/overview/OverviewDrag.cpp
+index 304c5ed..621a163 100644
+--- i/src/overview/OverviewDrag.cpp
++++ w/src/overview/OverviewDrag.cpp
+@@ -1,6 +1,8 @@
+ // COverview: window drag, resize, hold-to-swap, scrolling pan, drop commit.
+ // Cut from Overview.cpp by pure code motion.
+ #include "OverviewParts.hpp"
++#include "LatticeWorkspace.hpp"
++#include "LatticeDrop.hpp"
+ 
+ using namespace OverviewDetail;
+ 
+@@ -1355,7 +1357,7 @@ void COverview::endWindowDrag() {
+     // A completed hold, let go on the same window it was held over: swap. Asked
+     // BEFORE the grid closes the dragged window's gap below, or the tiles under
+     // the pointer would shift out from under it at the last moment.
+-    if (drag.swapArmed && Hyprdrive::Config::getValue<bool>(KEY_HOLD_TO_SWAP)) {
++    if (drag.swapArmed && !Hyprdrive::Lattice::active(drag.originalWorkspace.lock()) && Hyprdrive::Config::getValue<bool>(KEY_HOLD_TO_SWAP)) {
+         const auto DRAGGED = getOverviewWindowToShow(drag.activeWindow.lock());
+         const auto OTHER   = swapCandidateAt(lastMousePosLocal, nullptr);
+         if (DRAGGED && OTHER && OTHER == drag.swapCandidate.lock() && commitSwap(DRAGGED, OTHER))
+@@ -1404,6 +1406,39 @@ void COverview::endWindowDrag() {
+     }
+ 
+     gatherDropWorkspace(site);
++    // Keep strip, cross-workspace, floating and search drops on the native path.
++    if (site.dropOverview == this && site.dropMonitor && site.window && drag.startedTiled &&
++        site.dropWorkspace == site.originalWorkspace && Hyprdrive::Lattice::active(site.dropWorkspace) &&
++        site.dropWorkspace == site.dropMonitor->m_activeWorkspace && m_search.query.text.empty() &&
++        !workspaceAtStripPoint(site.dropPointLocal)) {
++        const auto point = overviewPointToGlobal(site.dropWorkspaceIdx, site.dropPointLocal);
++        Hyprdrive::Lattice::Axis x, y;
++        for (const auto& other : Desktop::windowState()->windows()) {
++            if (!other || other->m_workspace != site.dropWorkspace || other->isFloating())
++                continue;
++            CBox slot;
++            if (!overviewGridLayout(m_search, site.dropWorkspace, site.dropMonitor, other, slot))
++                continue;
++            const auto id = reinterpret_cast<uintptr_t>(other.get());
++            x.consider(id, slot.middle().x, slot.w, point.x);
++            y.consider(id, slot.middle().y, slot.h, point.y);
++        }
++        if (x.anchor && y.anchor) {
++            const auto message = std::format("hyprdrive-drop {:#x} {:#x} {:#x} {} {} workspace:{}",
++                reinterpret_cast<uintptr_t>(site.window.get()), x.anchor, y.anchor, x.edge(point.x), y.edge(point.y),
++                Hyprdrive::Compat::id(site.dropWorkspace));
++            const auto space = site.dropWorkspace->space();
++            if (space->layoutMsg(message)) {
++                space->recalculate();
++                gridOrderTake();
++                clearDragPending();
++                damage();
++                return;
++            }
++        }
++        commitDropCancel(site);
++        return;
++    }
+     if (Hyprdrive::Drop::resolve(site.facts).action == Hyprdrive::Drop::EAction::CancelToGrid) {
+         commitDropCancel(site);
+         return;
+diff --git i/src/overview/OverviewLifecycle.cpp w/src/overview/OverviewLifecycle.cpp
+index d902c3c..6d92206 100644
+--- i/src/overview/OverviewLifecycle.cpp
++++ w/src/overview/OverviewLifecycle.cpp
+@@ -1,3 +1,4 @@
++#include "LatticeMode.hpp"
+ // COverview: constructor/destructor, close, onPreRender, onWorkspaceChange, submap and passthrough binds, pointer handoff, desktop moves, DesktopTape.
+ // Cut from Overview.cpp by pure code motion.
+ #include "OverviewParts.hpp"
+@@ -87,6 +88,8 @@ COverview::COverview(PHLWORKSPACE startedOn_, bool swipe_, PHLMONITOR monitor_)
+     adoptWallpaperStash();
+     layout                       = Hyprdrive::Config::getLayout();
+     sharedStateOwner             = scrollOverviews().empty();
++    if (sharedStateOwner && swipe_)
++        Hyprdrive::Lattice::appsOnly = false;
+     // The session's tile order (GridLayout.hpp gridOrderTake): the first
+     // overview up takes it, before anything below asks for a box, so the
+     // grid opens in it and keeps it while the overview is up.
+diff --git i/src/overview/OverviewOpen.cpp w/src/overview/OverviewOpen.cpp
+index bb407e1..39a8900 100644
+--- i/src/overview/OverviewOpen.cpp
++++ w/src/overview/OverviewOpen.cpp
+@@ -1,3 +1,4 @@
++#include "LatticeMode.hpp"
+ #include "PluginParts.hpp"
+ using namespace PluginDetail;
+ 
+@@ -68,7 +69,8 @@ static bool openOverviewOne(PHLMONITOR monitor);
+ // COverview::close() keeps: the monitor asked for opens first, then every
+ // other one, so no path -- the dock's Show Overview, a query open -- leaves a
+ // monitor on the desktop while another shows the overview.
+-static bool openOverview(PHLMONITOR monitor) {
++static bool openOverview(PHLMONITOR monitor, bool appsOnly = false) {
++    Hyprdrive::Lattice::appsOnly = appsOnly;
+     OpenProf::begin(monitor ? monitor->m_name.c_str() : "?");
+     // Cheap (two config reads) and catches a `hyprctl keyword` toggle that no
+     // reload announced.
+@@ -257,7 +259,10 @@ SDispatchResult onOverviewDispatcher(std::string arg) {
+         return {};
+     }
+     resetSearchSession();
+-    const auto [ACTION, TARGET] = splitOverviewArg(arg);
++    auto [ACTION, TARGET] = splitOverviewArg(arg);
++    const bool appsOnly = ACTION == "apps";
++    if (appsOnly)
++        ACTION = "toggle";
+     const auto ACTIVE           = activeScrollOverview();
+ 
+     if (ACTIVE && ACTIVE->m_isSwiping)
+@@ -306,6 +311,14 @@ SDispatchResult onOverviewDispatcher(std::string arg) {
+         const auto OVERVIEW = scrollOverviewForMonitor(monitor);
+         return OVERVIEW && !OVERVIEW->isClosing();
+     });
++    if (ACTION == "toggle" && ALL_OPEN && appsOnly != Hyprdrive::Lattice::appsOnly) {
++        // Change modes in place when the other shortcut is used mid-session.
++        Hyprdrive::Lattice::appsOnly = appsOnly;
++        for (const auto& overview : scrollOverviews())
++            if (overview)
++                overview->damage();
++        return {};
++    }
+     if (ACTION == "toggle" && ALL_OPEN) {
+         hideScratchpadsForOverviewToggle();
+         for (const auto& monitor : MONITORS) {
+@@ -338,7 +351,7 @@ SDispatchResult onOverviewDispatcher(std::string arg) {
+     if (ACTION == "toggle" && !hyprdriveSessionLocked())
+         hideScratchpadsForOverviewToggle();
+     for (const auto& monitor : MONITORS) {
+-        if (!openOverview(monitor)) {
++        if (!openOverview(monitor, appsOnly)) {
+             // Refused under the session lock (hyprdriveSessionLocked) is not a
+             // hook failure: say what it is. The Lua dispatch puts the
+             // dispatcher's name in front: "overview: the session is locked".
+diff --git i/src/overview/OverviewStrip.cpp w/src/overview/OverviewStrip.cpp
+index 4886a65..49e91bb 100644
+--- i/src/overview/OverviewStrip.cpp
++++ w/src/overview/OverviewStrip.cpp
+@@ -4,6 +4,7 @@
+ #include "IdentityLive.hpp"
+ #include "Rows.hpp"
+ #include "MotionClock.hpp"
++#include "LatticeWorkspace.hpp"
+ 
+ using namespace OverviewDetail;
+ 
+@@ -766,6 +767,19 @@ CBox COverview::stripMiniBox(const CBox& cell, PHLWINDOW window, PHLMONITOR moni
+ 
+     const auto WORKSPACE = window->m_workspace;
+ 
++    if (Hyprdrive::Lattice::active(WORKSPACE)) {
++        Hyprdrive::Lattice::Bounds bounds;
++        for (const auto& other : Desktop::windowState()->windows()) {
++            if (!other || other->m_workspace != WORKSPACE || !overviewStripMiniShown(m_search, other, WORKSPACE))
++                continue;
++            bounds.add(other->geometricBox(Desktop::View::IGeometric::GEOMETRIC_GOAL));
++        }
++        const auto goal = window->geometricBox(Desktop::View::IGeometric::GEOMETRIC_GOAL);
++        if (bounds.add(goal))
++            return bounds.project(goal, cell);
++        return {};
++    }
++
+     // A Mosaic desktop on its infinite canvas: the whole canvas, with the
+     // screen it pans across, zoomed out into the cell at one scale and centred
+     // -- every window on it shows, as the tape's minis do for a scrolling one.
+diff --git i/src/overview/OverviewWorkspaces.cpp w/src/overview/OverviewWorkspaces.cpp
+index 3adf324..a5f09d1 100644
+--- i/src/overview/OverviewWorkspaces.cpp
++++ w/src/overview/OverviewWorkspaces.cpp
+@@ -1,3 +1,4 @@
++#include "LatticeMode.hpp"
+ // COverview: workspace model: offsets, phantoms, plans, trailing/gap workspaces, images.
+ // Cut from Overview.cpp by pure code motion.
+ #include "OverviewParts.hpp"
+@@ -47,6 +48,12 @@ float COverview::workspaceOverviewOffset(size_t workspaceIdx, size_t activeIdx,
+     const auto RENDEREDLOGICALUNIT = RENDERSCALE * MONITORSCALE;
+     const auto DEFAULTOFFSET       = workspaceOverviewLogicalOffset(workspaceIdx, activeIdx, LOGICALPITCH) * RENDEREDLOGICALUNIT;
+ 
++    // Move neighbouring cards and their pointer targets outside the
++    // viewport together. Keep normal offsets during a workspace transition.
++    if (Hyprdrive::Lattice::appsOnly && workspaceIdx != activeIdx && !workspaceInsertTransition.active &&
++        m_search.query.text.empty() && viewOffset->value().size() < 0.5)
++        return DEFAULTOFFSET + std::copysign(MONITORSIZE * MONITORSCALE, DEFAULTOFFSET);
++
+     if (!workspaceInsertTransition.active || workspaceIdx >= images.size() || !images[workspaceIdx] || !images[workspaceIdx]->pWorkspace)
+         return DEFAULTOFFSET;
+ 
+diff --git 1/src/overview/LatticeDrop.hpp 2/src/overview/LatticeDrop.hpp
+new file mode 100644
+index 0000000..a3fe7b5
+--- /dev/null
++++ 2/src/overview/LatticeDrop.hpp
+@@ -0,0 +1,29 @@
++#pragma once
++#include <algorithm>
++#include <cmath>
++#include <limits>
++#include <cstdint>
++
++namespace Hyprdrive::Lattice {
++    // Pick each axis independently. The column and row can be supplied by
++    // different windows, allowing a drop into an empty cell.
++    struct Axis {
++        uintptr_t anchor = 0;
++        double distance = std::numeric_limits<double>::infinity();
++        double low = distance, high = -distance;
++
++        void consider(uintptr_t id, double centre, double extent, double pointer) {
++            const double d = std::abs(pointer - centre);
++            if (d < distance) {
++                distance = d;
++                anchor = id;
++            }
++            low = std::min(low, centre - extent / 2);
++            high = std::max(high, centre + extent / 2);
++        }
++
++        int edge(double pointer) const {
++            return pointer < low ? -1 : pointer > high ? 1 : 0;
++        }
++    };
++}
+diff --git 1/src/overview/LatticeFit.hpp 2/src/overview/LatticeFit.hpp
+new file mode 100644
+index 0000000..400e2c5
+--- /dev/null
++++ 2/src/overview/LatticeFit.hpp
+@@ -0,0 +1,39 @@
++#pragma once
++#include <hyprutils/math/Box.hpp>
++#include <algorithm>
++#include <cmath>
++#include <optional>
++#include <vector>
++
++namespace Hyprdrive::Lattice {
++    using Hyprutils::Math::CBox;
++
++    // Preserve the actual layout (including holes and unequal size presets).
++    // A common translation of every goal by the pan camera cancels out.
++    struct Bounds {
++        double left = 0, top = 0, right = 0, bottom = 0;
++        bool valid = false;
++
++        bool add(const CBox& box) {
++            if (!(box.w > 0 && box.h > 0) || !std::isfinite(box.x + box.y + box.w + box.h))
++                return false;
++            left = valid ? std::min(left, box.x) : box.x;
++            right = valid ? std::max(right, box.x + box.w) : box.x + box.w;
++            top = valid ? std::min(top, box.y) : box.y;
++            bottom = valid ? std::max(bottom, box.y + box.h) : box.y + box.h;
++            valid = true;
++            return true;
++        }
++
++        CBox project(const CBox& box, const CBox& area, double gap = 0) const {
++            if (!valid || area.w <= 0 || area.h <= 0)
++                return {};
++            const double scale = std::min(area.w / (right - left), area.h / (bottom - top));
++            const double x = area.x + (area.w - (right - left) * scale) / 2 + (box.x - left) * scale;
++            const double y = area.y + (area.h - (bottom - top) * scale) / 2 + (box.y - top) * scale;
++            const double w = box.w * scale, h = box.h * scale;
++            const double shrink = std::min(0.15, std::max(0.0, gap) / std::min(w,h));
++            return {x + w * shrink / 2, y + h * shrink / 2, w * (1-shrink), h * (1-shrink)};
++        }
++    };
++}
+diff --git 1/src/overview/LatticeMode.hpp 2/src/overview/LatticeMode.hpp
+new file mode 100644
+index 0000000..0a0aed5
+--- /dev/null
++++ 2/src/overview/LatticeMode.hpp
+@@ -0,0 +1,7 @@
++#pragma once
++
++namespace Hyprdrive::Lattice {
++    // All monitors share an overview session. Never change the user's strip
++    // setting when opening the application grid without workspace controls.
++    inline bool appsOnly = false;
++}
+diff --git 1/src/overview/LatticeWorkspace.hpp 2/src/overview/LatticeWorkspace.hpp
+new file mode 100644
+index 0000000..1d3788b
+--- /dev/null
++++ 2/src/overview/LatticeWorkspace.hpp
+@@ -0,0 +1,12 @@
++#pragma once
++#include "LatticeFit.hpp"
++#include <hyprland/src/layout/supplementary/WorkspaceAlgoMatcher.hpp>
++
++namespace Hyprdrive::Lattice {
++    inline bool active(const PHLWORKSPACE& ws) {
++        if (!ws || !ws->space() || !ws->space()->algorithm())
++            return false;
++        const auto& tiled = ws->space()->algorithm()->tiledAlgo();
++        return tiled && tiled->layoutName() == "lua:omalattice";
++    }
++}
+diff --git 1/tests/unit/lattice_fit_test.cpp 2/tests/unit/lattice_fit_test.cpp
+new file mode 100644
+index 0000000..7b4cfbd
+--- /dev/null
++++ 2/tests/unit/lattice_fit_test.cpp
+@@ -0,0 +1,58 @@
++#include "LatticeFit.hpp"
++#include "LatticeDrop.hpp"
++#include <cassert>
++#include <iostream>
++
++using namespace Hyprdrive::Lattice;
++
++int main() {
++    Axis column, row;
++    // Drop into the hole below the right-hand window.
++    column.consider(1, 100, 80, 195);
++    column.consider(2, 200, 80, 195);
++    column.consider(3, 100, 80, 195);
++    row.consider(1, 100, 80, 201);
++    row.consider(2, 100, 80, 201);
++    row.consider(3, 200, 80, 201);
++    assert(column.anchor == 2 && row.anchor == 3);
++    assert(column.edge(195)==0 && row.edge(201)==0);
++    assert(column.edge(59)==-1 && column.edge(241)==1);
++    assert(row.edge(59)==-1 && row.edge(241)==1);
++    std::vector<CBox> windows;
++    double x,y,w,h;
++    while (std::cin >> x >> y >> w >> h)
++        windows.push_back({x,y,w,h});
++    if (windows.empty())
++        windows = {{-1000,-600,990,580},{0,-600,990,580},{0,0,990,580},{2000,0,990,580},{-1000,600,990,580}};
++    Bounds bounds, panned;
++    for (auto box: windows) {
++        assert(bounds.add(box));
++        box.x += 4821;
++        box.y -= 5001;
++        assert(panned.add(box));
++    }
++    assert(!bounds.add({0,0,0,200}));
++    for (auto area: std::vector<CBox>{{12,192,1512,640},{58,40,120,72},{-1900,254,1670,740}}) {
++        std::vector<CBox> projected;
++        for (auto box: windows) {
++            auto tile = bounds.project(box,area,area.w<200?0:12);
++            assert(tile.w>0 && tile.h>0);
++            assert(tile.x>=area.x-0.001 && tile.y>=area.y-0.001);
++            assert(tile.x+tile.w<=area.x+area.w+0.001 && tile.y+tile.h<=area.y+area.h+0.001);
++            for (auto prior:projected) assert(prior.intersection(tile).empty());
++            projected.push_back(tile);
++            box.x+=4821;
++            box.y-=5001;
++            auto translated = panned.project(box,area,area.w<200?0:12);
++            assert((translated.middle()-tile.middle()).size()<0.001);
++        }
++        for (size_t i=0;i<windows.size();++i)
++            for (size_t j=0;j<i;++j) {
++                auto a = windows[i].middle()-windows[j].middle();
++                auto b = projected[i].middle()-projected[j].middle();
++                assert(std::abs(a.x*b.y-a.y*b.x)<0.001);
++                assert(a.x*b.x+a.y*b.y>0);
++            }
++    }
++    std::cout<<windows.size()<<" windows, fit and relative positions OK\n";
++}

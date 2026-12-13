@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "omx.pxldrive",
+  "name": "PXLdrive",
+  "author": "PXLdrive contributors",
+  "version": "0.2.0",
+  "license": "GPL-3.0-only",
+  "description": "Spatial overview, grid, switcher and motion controls. PXLdrive is a modified version of Hyprdrive by dragosol.",
+  "kinds": ["bar-widget", "service", "overlay"],
+  "keepLoaded": true,
+  "entryPoints": {
+    "barWidget": "Panel.qml",
+    "service": "modules/grid/Service.qml",
+    "overlay": "modules/switcher/src/Fathom.qml"
+  },
+  "barWidget": {
+    "displayName": "PXLdrive",
+    "description": "Overview, layout and animation controls",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

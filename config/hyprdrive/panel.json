@@ -1,0 +1,14 @@
+{
+ "gestures": null,
+ "keys": {},
+ "migrations": [
+  "canvas_zoom_down",
+  "gesture_fallbacks"
+ ],
+ "profileMode": "auto",
+ "profiles": {
+  "ac": {},
+  "battery": {}
+ },
+ "roundedRadius": 24
+}

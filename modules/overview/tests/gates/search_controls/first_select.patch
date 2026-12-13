@@ -1,0 +1,13 @@
+diff --git a/src/search/SearchFrame.cpp b/src/search/SearchFrame.cpp
+index e8844c0..7d9406d 100644
+--- a/src/search/SearchFrame.cpp
++++ b/src/search/SearchFrame.cpp
+@@ -26,7 +26,7 @@ Search::SFrameRows Search::frameRows(CSession& S, PHLMONITOR monitor, MONITORID
+     // Typing arms first-app selection; results land over the next frames, so
+     // the spend lives here -- once, on the first frame that actually has an
+     // Omarchy/apps row. Not Browsing: auto-select is for Enter, not SPACE.
+-    if (S.nav.selectFirstPending) {
++    if (false && S.nav.selectFirstPending) { // CONTROL first_select
+         const int FIRST = overviewFirstAppIndex(RESULTS);
+         if (FIRST >= 0) {
+             S.nav.selection         = FIRST;

@@ -1,0 +1,14 @@
+diff --git a/src/search/SearchInput.cpp b/src/search/SearchInput.cpp
+index d095252..1179760 100644
+--- a/src/search/SearchInput.cpp
++++ b/src/search/SearchInput.cpp
+@@ -248,8 +248,7 @@ bool handleSearchPress(Search::CSession& S, uint32_t keycode) {
+             return true;
+         }
+         popCodepoint(S.query.text);
+-        if (S.query.text.empty())
+-            S.query.active = false;
++        // CONTROL backspace_active: if (S.query.text.empty()) S.query.active = false;
+         afterQueryEdit(S);
+         if (Hyprdrive::KeyboardCat::noteBackspace())
+             armLetterTick(S); // its frames start with the trigger

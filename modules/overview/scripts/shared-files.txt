@@ -1,0 +1,56 @@
+# Files the native and Omarchy trees carry byte for byte (scripts/check-shared.sh).
+# One path per line, relative to the tree root; a directory is every file below it.
+# Keep it to files that are meant to stay identical: a file that is only identical
+# today does not belong here.
+
+# the check itself
+scripts/check-shared.sh
+scripts/shared-files.txt
+
+# the Hyprland minor this branch builds for (one per release line, the same in both repos)
+HYPRLAND_VERSION
+
+# AppIdentity (the module, its live API and debug dump, the GameApps resolvers)
+src/apps/identity
+src/apps/IdentityLive.cpp
+src/apps/IdentityLive.hpp
+src/apps/IdentityDebug.cpp
+src/apps/IdentityDebug.hpp
+src/apps/GameApps.cpp
+src/apps/GameApps.hpp
+
+# its tests, fixtures, rig client and gate
+tests/unit/identity_parsers_test.cpp
+tests/unit/steam_library_test.cpp
+tests/unit/app_identity_test.cpp
+tests/unit/identity_engine_test.cpp
+tests/unit/identity_live_test.cpp
+tests/fixtures/identity
+tests/rig/identity
+tests/gates/identity.sh
+
+# "Shared verbatim by both trees" (its header)
+src/desktops/DesktopStrip.hpp
+
+# The overview's menus and the search's preferences (owner, 2026-11-26): the pure
+# models and their tests
+src/dock/OverlayMenu.hpp
+src/overview/OverviewMenuModel.hpp
+src/search/SearchPrefsModel.hpp
+tests/unit/search_prefs_test.cpp
+tests/unit/overview_menu_model_test.cpp
+
+# The power and session actions in the search (user, 2026-11-26: "regardless of
+# OS"): which command runs is chosen at run time from what is installed, so one
+# copy serves both trees; and its test
+src/search/PowerActions.hpp
+src/search/PowerRun.cpp
+src/search/PowerRun.hpp
+tests/unit/power_actions_test.cpp
+# #21: a float key's range as a Lua config reads it, and the tests of it and of
+# 30-keybinds.lua's factory gestures; the Config.cpp parser both trees use
+src/core/LuaRange.hpp
+tests/unit/lua_range_test.cpp
+tests/schema_ranges_test.py
+tests/keybinds_gesture_test.py
+scripts/lib/configkeys.py

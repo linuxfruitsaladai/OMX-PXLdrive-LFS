@@ -1,0 +1,5 @@
+dragos.hyprdrive 6c78c528bff9bbea1d38572621508a92e8e67fa9 1.9.71.5
+io.github.macleodwalker.omalattice 2fac29344c6c037854c629a25f7146d7228de8e0 0.4.0
+io.github.mtolhuys.fathom 98856b78908d35a977a508cf8974b3fa6b4f5a46 0.3.6
+io.github.denonmaryland.tricky-tiles 62bea06dfefb206326eeb34c6cfec6bd42f7df0f 1.0.5
+native source base 02903a267df0a21dc58188d048374255647ba8c0

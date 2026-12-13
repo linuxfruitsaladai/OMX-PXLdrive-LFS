@@ -1,0 +1,105 @@
+diff --git i/integration/omarchy.lua w/integration/omarchy.lua
+index aa6a73d..0d9dbee 100644
+--- i/integration/omarchy.lua
++++ w/integration/omarchy.lua
+@@ -107,7 +107,12 @@ replace("SUPER + DOWN", "Focus down", "focus down", function()
+     return hl.dsp.focus({ direction = "d" })
+ end)
+ 
+-replace("SUPER + M", "Toggle 2D overview", "overview")
++if rawget(_G, "__lattice_hyprdrive") then
++    hl.unbind("SUPER + M")
++    o.bind("SUPER + M", "Hyprdrive overview", __lattice_hyprdrive)
++else
++    replace("SUPER + M", "Toggle 2D overview", "overview")
++end
+ replace("SUPER + RETURN", "Select overview window", "overview-exit", function()
+     if type(terminal_action) == "function" then
+         return terminal_action()
+@@ -255,7 +260,7 @@ local function overview_gesture()
+             total = 0
+             direction = type(event) == "table" and tostring(event.direction or ""):lower() or ""
+             local api = layout_gestures()
+-            driven = is_omalattice_active() and api ~= nil and api.overview_begin(direction) == true
++            driven = not rawget(_G, "__lattice_hyprdrive") and is_omalattice_active() and api ~= nil and api.overview_begin(direction) == true
+         end,
+         update = function(event)
+             local delta = gesture_delta(event, "y")
+@@ -271,6 +276,10 @@ local function overview_gesture()
+             end
+             -- Without the layout's gesture support, open or close in one step.
+             if cancelled or total == 0 or not is_omalattice_active() then return end
++            if rawget(_G, "__lattice_hyprdrive") then
++                hl.dispatch(hl.plugin.hyprdrive.overview(total < 0 and "on" or "off"))
++                return
++            end
+             local overview_active = rawget(_G, "__omalattice_is_overview_active")
+             local open = overview_active ~= nil and overview_active() == true
+             local want_open = total < 0
+@@ -303,7 +312,8 @@ local registered = {}
+ local overview_gesture_registered = false
+ 
+ local function unset(gesture)
+-    hl.gesture({ fingers = gesture.fingers, direction = gesture.direction, action = "unset" })
++    local ok, err = pcall(hl.gesture, { fingers = gesture.fingers, direction = gesture.direction, action = "unset" })
++    if not ok and not tostring(err):find("non-existent gesture", 1, true) then error(err) end
+ end
+ 
+ local function set_registered(name, gesture, enabled)
+diff --git i/layout/init.lua w/layout/init.lua
+index 22eec7c..4ac52fb 100644
+--- i/layout/init.lua
++++ w/layout/init.lua
+@@ -384,6 +384,26 @@ end
+ local function layout_msg(ctx, message)
+     ctx = layout_context(ctx)
+     local state, descriptors = context(ctx)
++    -- Hyprdrive supplies the windows under the destination column and row.
++    -- Resolve both against current cells so camera motion cannot change a drop.
++    if message:match("^hyprdrive%-drop") then
++        local source, column, row, dx, dy, workspace = message:match(
++            "^hyprdrive%-drop (%S+) (%S+) (%S+) (%-?%d+) (%-?%d+) (%S+)$")
++        if not source or workspace ~= workspace_key(ctx) or state.overview then
++            return "omalattice: invalid Hyprdrive drop or workspace changed"
++        end
++        dx, dy = tonumber(dx), tonumber(dy)
++        if math.abs(dx) > 1 or math.abs(dy) > 1 then return "omalattice: invalid edge" end
++        local ids = {}
++        for id, descriptor in pairs(descriptors) do
++            if descriptor.address then ids[descriptor.address] = id end
++        end
++        local x, y = state.positions[ids[column]], state.positions[ids[row]]
++        if not ids[source] or not x or not y then return "omalattice: stale drop" end
++        local ok, err = core.move_to(state, ids[source], x.col + dx, y.row + dy)
++        if not ok then return "omalattice: " .. err end
++        return true
++    end
+     if message:match("^overview%-drop") then
+         local address, col, row, workspace = message:match(
+             "^overview%-drop%s+(%S+)%s+([%-]?%d+)%s+([%-]?%d+)%s+(.+)$")
+diff --git i/tests/hyprland_adapter.lua w/tests/hyprland_adapter.lua
+index 35b8ff3..6fc8c0d 100644
+--- i/tests/hyprland_adapter.lua
++++ w/tests/hyprland_adapter.lua
+@@ -215,6 +215,21 @@ assert(type(registered.provider.layout_msg(ctx, "overview-drop 0xB 0 0 workspace
+ registered.provider.recalculate(ctx)
+ assert(b.placed.x > a.placed.x, "overview exit should restore the normal layout")
+ 
++-- Native Hyprdrive drops never enter the separate thumbnail overlay.
++local function drop(args)
++    return registered.provider.layout_msg(ctx, "hyprdrive-drop " .. args)
++end
++assert(drop("0xB 0xA 0xA 0 0 workspace:9") == true)
++registered.provider.recalculate(ctx)
++assert(b.placed.x < a.placed.x)
++assert(drop("0xB 0xA 0xA 0 1 workspace:9") == true)
++registered.provider.recalculate(ctx)
++assert(b.placed.y > a.placed.y)
++assert(type(drop("0xB 0xA 0xA 0 1 workspace:10")) == "string")
++assert(type(drop("0xB 0xA missing 0 1 workspace:9")) == "string")
++assert(type(drop("0xB 0xA 0xA 0 2 workspace:9")) == "string")
++assert(not _G.__omalattice_is_overview_active())
++
+ -- A workspace too large for the minimum cell size scrolls and reports scroll bars.
+ local overview_changes = 0
+ _G.__omalattice_overview_changed = function() overview_changes = overview_changes + 1 end

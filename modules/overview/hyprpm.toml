@@ -1,0 +1,11 @@
+[repository]
+name = "Hyprdrive-Omarchy"
+authors = ["dragos"]
+
+[hyprdrive]
+description = "Hyprdrive for Omarchy: mission-control overview + dock."
+authors = ["dragos", "yayuuu"]
+output = "hyprdrive.so"
+build = [
+    "make all",
+]

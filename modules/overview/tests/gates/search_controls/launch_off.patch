@@ -1,0 +1,13 @@
+diff --git a/src/search/SearchActions.hpp b/src/search/SearchActions.hpp
+index 758bf04..229455d 100644
+--- a/src/search/SearchActions.hpp
++++ b/src/search/SearchActions.hpp
+@@ -126,7 +126,7 @@ inline bool activateSearchResult(Search::CSession& S, int index, bool newInstanc
+                 return true;
+             }
+         }
+-        AppSearch::launch(*ROW.app, Hyprdrive::Config::getTerminal());
++        // CONTROL launch_off: AppSearch::launch(*ROW.app, Hyprdrive::Config::getTerminal());
+         return true;
+     } else {
+         SearchProviders::activate(ROW.provider, S.query.text);

@@ -1,0 +1,12 @@
+# build
+.build/
+scrolloverview.so
+hyprdrive.so
+
+# python bytecode from the gate graders
+__pycache__/
+*.pyc
+
+# gate run artifacts
+tests/gates/*/last.log
+tests/gates/*/slate.log
