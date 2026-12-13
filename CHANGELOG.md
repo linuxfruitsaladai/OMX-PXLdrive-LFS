@@ -2,6 +2,12 @@
 
 PXLdrive is a modified version of Hyprdrive by dragosol.
 
+## 0.2.1
+
+- Suspend background grid polling and share workspace bounds across previews.
+- Limit retained snapshots to 16, keep the 640-pixel edge and reuse preview spring parameters.
+- Install only release files, check their hashes and exclude standalone updater logic from the installed CLI.
+
 ## 0.2.0
 
 - One plugin ID, one bar entry, one service and one switcher overlay in a single checkout.

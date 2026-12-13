@@ -8,6 +8,31 @@
 
 using namespace OverviewDetail;
 
+namespace {
+    // One stack-local fit per cell traversal. Never hold window references
+    // between frames or mix bounds from different workspaces during a drag.
+    struct MiniFit {
+        const PHLWORKSPACE workspace;
+        Hyprdrive::Lattice::Bounds bounds;
+
+        MiniFit(Search::CSession& search, const PHLWORKSPACE& ws)
+            : workspace(Hyprdrive::Lattice::active(ws) ? ws : nullptr) {
+            if (!workspace)
+                return;
+            for (const auto& other : Desktop::windowState()->windows()) {
+                if (other && other->m_workspace == workspace && overviewStripMiniShown(search, other, workspace))
+                    bounds.add(other->geometricBox(Desktop::View::IGeometric::GEOMETRIC_GOAL));
+            }
+        }
+
+        CBox project(const CBox& cell, const PHLWINDOW& window) const {
+            const auto goal = window->geometricBox(Desktop::View::IGeometric::GEOMETRIC_GOAL);
+            auto fit = bounds;
+            return fit.add(goal) ? fit.project(goal, cell) : CBox{};
+        }
+    };
+}
+
 
 // The VISIBLE space between the strip's plate and the scratchpad's own, in
 // strip gaps -- on top of the two plates' padding, which is what the detach has
@@ -481,12 +506,15 @@ void COverview::renderAltStrips(PHLMONITOR monitor, float renderScale, const Tim
             // visible for its own strip and restores them when it closes; a
             // second owner recording the forced state as "original" would put
             // the forced state back.
+            const MiniFit fit{OTHER->m_search, WIMG->pWorkspace};
             for (const auto& REF : WIMG->windows) {
                 const auto WINDOW = getOverviewWindowToShow(REF.lock());
                 if (!overviewStripMiniShown(m_search, WINDOW, WIMG->pWorkspace) || WINDOW == DRAGGED)
                     continue;
 
-                const auto MINI = OTHER->stripMiniBox(CELL, WINDOW, OTHERMON);
+                const auto MINI = fit.workspace && WINDOW->m_workspace == fit.workspace
+                                  ? fit.project(CELL, WINDOW)
+                                  : OTHER->stripMiniBox(CELL, WINDOW, OTHERMON);
                 if (MINI.width < 2 || MINI.height < 2 || MINI.intersection(CELL).empty())
                     continue;
 
@@ -767,18 +795,8 @@ CBox COverview::stripMiniBox(const CBox& cell, PHLWINDOW window, PHLMONITOR moni
 
     const auto WORKSPACE = window->m_workspace;
 
-    if (Hyprdrive::Lattice::active(WORKSPACE)) {
-        Hyprdrive::Lattice::Bounds bounds;
-        for (const auto& other : Desktop::windowState()->windows()) {
-            if (!other || other->m_workspace != WORKSPACE || !overviewStripMiniShown(m_search, other, WORKSPACE))
-                continue;
-            bounds.add(other->geometricBox(Desktop::View::IGeometric::GEOMETRIC_GOAL));
-        }
-        const auto goal = window->geometricBox(Desktop::View::IGeometric::GEOMETRIC_GOAL);
-        if (bounds.add(goal))
-            return bounds.project(goal, cell);
-        return {};
-    }
+    if (Hyprdrive::Lattice::active(WORKSPACE))
+        return MiniFit{m_search, WORKSPACE}.project(cell, window);
 
     // A Mosaic desktop on its infinite canvas: the whole canvas, with the
     // screen it pans across, zoomed out into the cell at one scale and centred
@@ -864,12 +882,15 @@ PHLWINDOW COverview::windowAtStripPoint(const Vector2D& point, CBox* miniBox) co
     // over to this monitor.
     if (const auto HIT = altCellAt(point)) {
         const auto& WIMG = HIT->overview->images[HIT->workspaceIdx];
+        const MiniFit fit{HIT->overview->m_search, WIMG->pWorkspace};
         for (auto it = WIMG->windows.rbegin(); it != WIMG->windows.rend(); ++it) {
             const auto WINDOW = getOverviewWindowToShow(it->lock());
             if (!overviewStripMiniShown(m_search, WINDOW, WIMG->pWorkspace))
                 continue;
 
-            const auto MINI = HIT->overview->stripMiniBox(HIT->cell, WINDOW, HIT->monitor);
+            const auto MINI = fit.workspace && WINDOW->m_workspace == fit.workspace
+                              ? fit.project(HIT->cell, WINDOW)
+                              : HIT->overview->stripMiniBox(HIT->cell, WINDOW, HIT->monitor);
             if (MINI.width < 2 || MINI.height < 2 || !MINI.containsPoint(point))
                 continue;
 
@@ -891,12 +912,15 @@ PHLWINDOW COverview::windowAtStripPoint(const Vector2D& point, CBox* miniBox) co
         if (CELL.width <= 1 || !CELL.containsPoint(point))
             continue;
 
+        const MiniFit fit{m_search, wimg->pWorkspace};
         for (auto it = wimg->windows.rbegin(); it != wimg->windows.rend(); ++it) {
             const auto WINDOW = getOverviewWindowToShow(it->lock());
             if (!overviewStripMiniShown(m_search, WINDOW, wimg->pWorkspace))
                 continue;
 
-            const auto MINI = stripMiniBox(CELL, WINDOW, MONITOR);
+            const auto MINI = fit.workspace && WINDOW->m_workspace == fit.workspace
+                              ? fit.project(CELL, WINDOW)
+                              : stripMiniBox(CELL, WINDOW, MONITOR);
             if (MINI.width < 2 || MINI.height < 2 || !MINI.containsPoint(point))
                 continue;
 
@@ -1101,12 +1125,15 @@ void COverview::renderStripCell(PHLMONITOR monitor, size_t workspaceIdx, const C
 
     const float MINIRENDERSCALE = renderScale * sc<float>(CELL.height) / std::max(1.F, sc<float>(monitor->m_size.y) * monitor->m_scale);
 
+    const MiniFit fit{m_search, wimg->pWorkspace};
     for (const auto& windowRef : wimg->windows) {
         const auto WINDOW = getOverviewWindowToShow(windowRef.lock());
         if (!overviewStripMiniShown(m_search, WINDOW, wimg->pWorkspace) || WINDOW == DRAGGED)
             continue;
 
-        const auto MINI = stripMiniBox(CELL, WINDOW, monitor);
+        const auto MINI = fit.workspace && WINDOW->m_workspace == fit.workspace
+                          ? fit.project(CELL, WINDOW)
+                          : stripMiniBox(CELL, WINDOW, monitor);
 
         if (MINI.width < 2 || MINI.height < 2 || MINI.intersection(CELL).empty())
             continue;

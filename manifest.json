@@ -3,7 +3,7 @@
   "id": "omx.pxldrive",
   "name": "PXLdrive",
   "author": "PXLdrive contributors",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "GPL-3.0-only",
   "description": "Spatial overview, grid, switcher and motion controls. PXLdrive is a modified version of Hyprdrive by dragosol.",
   "kinds": ["bar-widget", "service", "overlay"],

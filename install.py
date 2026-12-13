@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Install the captured PXLdrive profile into an existing Omarchy home."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,20 @@ ROOT = Path(__file__).resolve().parent
 CONFIG = ROOT / "config"
 ID = "omx.pxldrive"
 LEGACY = {json.loads(p.read_text())["id"] for p in (ROOT / "attribution").glob("*.json")}
+
+
+def payload():
+    # Only the release inventory is installable, even in a dirty checkout.
+    for line in (ROOT / "PAYLOAD.sha256").read_text().splitlines():
+        digest, name = line.split("  ", 1)
+        rel = Path(name)
+        path = ROOT / rel
+        if rel.is_absolute() or ".." in rel.parts or path.resolve() != path:
+            raise ValueError(f"Invalid release path: {name}")
+        with path.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                raise ValueError(f"Modified release file: {name}")
+        yield rel
 
 
 def merge(shell):
@@ -50,26 +65,33 @@ def install(home):
 
     files = {}
     destination = config / "omarchy/plugins" / ID
-    if ROOT != destination.resolve():
-        for path in ROOT.rglob("*"):
-            rel = path.relative_to(ROOT)
-            if {".git", ".build", "__pycache__"}.intersection(rel.parts):
-                continue
-            if path.is_file():
-                files[destination / rel] = path
-    for src, dest in [(ROOT / "runtime", home / ".local/lib/hyprdrive"),
-                      (CONFIG / "hypr", config / "hypr")]:
-        for path in src.rglob("*"):
-            if path.is_file():
-                files[dest / path.relative_to(src)] = path
+    if destination.is_symlink():
+        raise ValueError("PXLdrive destination must be a real directory")
+    for rel in payload():
+        path = ROOT / rel
+        if rel.parts[0] == "runtime":
+            files[home / ".local/lib/hyprdrive" / rel.name] = path
+        elif rel.parts[:2] == ("config", "hypr"):
+            files[config / rel.relative_to("config")] = path
+        elif rel.parts[0] != "config" and ROOT != destination.resolve():
+            files[destination / rel] = path
     files[config / "omarchy/tricky-tiles.json"] = CONFIG / "tricky-tiles.json"
     files[config / "omalattice/config.lua"] = CONFIG / "omalattice/config.lua"
     files[state / "omalattice/workspaces"] = CONFIG / "omalattice/workspaces"
-    for path in (CONFIG / "hyprdrive").iterdir():
+    for name in ("dock-apps", "dock-folders", "panel.json", "stacks"):
+        path = CONFIG / "hyprdrive" / name
         files[state / "hyprdrive" / path.name] = path.read_text().replace("@HOME@", str(home))
     files[home / ".local/bin/hyprdrive"] = None
     files[shell] = settings
     files[hypr] = lua
+    # Complete the preflight before changing any destination.
+    for dst in files:
+        if not dst.parent.resolve().is_relative_to(home.resolve()):
+            raise ValueError(f"Destination outside the home directory: {dst}")
+        if dst.is_symlink() and dst != home / ".local/bin/hyprdrive":
+            raise ValueError(f"Refusing to replace a linked file: {dst}")
+        if dst.is_dir():
+            raise ValueError(f"Expected a file: {dst}")
     state.mkdir(parents=True, exist_ok=True)
     backup = Path(tempfile.mkdtemp(prefix="pxldrive-backup-", dir=state))
     print("Backup", backup)
@@ -104,6 +126,7 @@ if __name__ == "__main__":
     live = json.loads(subprocess.check_output(["hyprctl", "-j", "version"]))
     if any(live.get(k) != v for k, v in expected.items()):
         parser.error("Hyprland build differs from the captured native plugin. Rebuild first.")
+    list(payload())
     if args.apply:
         install(Path.home())
         print("Log out and back in to activate PXLdrive.")

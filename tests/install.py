@@ -1,4 +1,6 @@
 import json
+import os
+import subprocess
 import runpy
 import tempfile
 from pathlib import Path
@@ -33,3 +35,17 @@ with tempfile.TemporaryDirectory() as tmp:
         assert "workspace_swipe = false" in (home / ".config/omalattice/config.lua").read_text()
     assert len(list((home / ".local/state").glob("pxldrive-backup-*/.config/omarchy/shell.json"))) == 2
     print("Install and repeat install passed")
+    assert not (manifest.parent / "modules/overview/tests").exists()
+    assert not (manifest.parent / "assets").exists()
+    subprocess.run([root / "tests/qml.sh"], env={**os.environ, "PXL_ROOT": str(manifest.parent)}, check=True)
+    linked = manifest.parent / "Panel.qml"
+    linked.unlink()
+    linked.symlink_to(home / "do-not-touch")
+    try:
+        installer["install"](home)
+    except ValueError as error:
+        assert "linked file" in str(error)
+    else:
+        raise AssertionError("linked file was accepted")
+    assert linked.is_symlink()
+    print("Runtime filter and symlink guard passed")

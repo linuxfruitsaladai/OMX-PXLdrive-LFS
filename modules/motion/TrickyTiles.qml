@@ -483,7 +483,7 @@ Panel {
   readonly property bool overflows: content.implicitHeight > scroller.availableHeight + 1
   readonly property alias preview: previewItem
   FileView {
-    path: root.pluginDir + "/../denon.bar/panels/PopupPanel.qml"
+    path: root.pluginDir + "/../../../denon.bar/panels/PopupPanel.qml"
     printErrors: false
     onLoaded: { root.useGlassHost = true; root.hostChosen = true }
     onLoadFailed: root.hostChosen = true
@@ -1539,6 +1539,7 @@ Panel {
   // Stock mode replays Omarchy's defaults: windows ease out, workspaces cut.
   component MotionPreview: Item {
     id: mp
+    readonly property var springSpec: Spring.springOf(duration, bounce)
     property real duration: 290
     property real bounce: 15
     property real travel: 30
@@ -1613,7 +1614,7 @@ Panel {
           if (mp.stockT >= 1) { mp.camX = mp.targetX; stop() }
           return
         }
-        var s = Spring.springOf(mp.duration, mp.bounce)
+        var s = mp.springSpec
         var nx = Spring.advance(s, mp.camX - mp.targetX, mp.camV, dt)
         mp.camX = mp.targetX + nx[0]; mp.camV = nx[1]
         var nw = Spring.advance(s, mp.ws - mp.targetWs, mp.wsV, dt)

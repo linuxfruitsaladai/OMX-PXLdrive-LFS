@@ -9,6 +9,16 @@ Item {
 
     property bool loadPending: false
     property int refreshTick: 0
+    readonly property bool needsPreviews: overview.overview === true || swipe.dragging === true
+    onNeedsPreviewsChanged: if (needsPreviews) Qt.callLater(root.refreshLayout)
+    readonly property var windowsByAddress: {
+        const index = Object.create(null)
+        const tick = refreshTick
+        const values = Hyprland.toplevels.values
+        for (const window of values)
+            if (window) index[normalizeAddress(window.address)] = window
+        return index
+    }
     readonly property var closedOverview: ({ workspace: "none", overview: false })
     property var overview: closedOverview
     readonly property string overviewStatusPath: Quickshell.env("XDG_RUNTIME_DIR")
@@ -70,14 +80,8 @@ Item {
         return String(address || "").replace(/^0x/, "").replace(/[^0-9a-fA-F]/g, "")
     }
 
-    function toplevelFor(address, tick) {
-        var ignored = tick
-        var wanted = root.normalizeAddress(address)
-        var values = Hyprland.toplevels.values
-        for (var index = 0; index < values.length; index++) {
-            if (values[index] && root.normalizeAddress(values[index].address) === wanted) return values[index]
-        }
-        return null
+    function toplevelFor(address) {
+        return windowsByAddress[normalizeAddress(address)] || null
     }
 
     // Clicking a thumbnail enters that window and closes the overview.
@@ -114,7 +118,7 @@ Item {
             const name = event && event.name ? event.name : ""
             if (name === "workspace" || name === "focusedmon" || name === "openwindow"
                 || name === "closewindow" || name === "movewindow" || name === "activewindow") {
-                root.refreshLayout()
+                if (root.needsPreviews) Qt.callLater(root.refreshLayout)
             }
         }
     }
@@ -128,7 +132,7 @@ Item {
     Timer {
         interval: 180
         repeat: true
-        running: true
+        running: root.needsPreviews
         onTriggered: root.refreshLayout()
     }
 
@@ -246,6 +250,7 @@ Item {
                         if (!active && shownOverview) linger.restart()
                         return
                     }
+                    if (settle.running && settle.to === goal) return
                     settle.to = goal
                     settle.restart()
                 }
@@ -365,7 +370,7 @@ Item {
                                 readonly property real fromY: modelData.fy !== undefined ? modelData.fy : modelData.y
                                 readonly property real fromW: modelData.fw !== undefined ? modelData.fw : modelData.w
                                 readonly property real fromH: modelData.fh !== undefined ? modelData.fh : modelData.h
-                                readonly property var toplevel: root.toplevelFor(modelData.address, root.refreshTick)
+                                readonly property var toplevel: root.toplevelFor(modelData.address)
                                 readonly property var info: toplevel && toplevel.lastIpcObject
                                     ? toplevel.lastIpcObject : null
                                 readonly property bool selected: !!Hyprland.activeToplevel
@@ -480,7 +485,7 @@ Item {
                         height: dragInput.sourceBox.height
                         visible: dragInput.dragging
                         opacity: 0.85
-                        readonly property var toplevel: root.toplevelFor(dragInput.address, root.refreshTick)
+                        readonly property var toplevel: root.toplevelFor(dragInput.address)
 
                         Rectangle {
                             anchors.fill: parent

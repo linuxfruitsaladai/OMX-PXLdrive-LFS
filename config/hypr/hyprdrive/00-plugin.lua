@@ -16,23 +16,12 @@ local function file_exists(path)
 end
 
 local home = os.getenv("HOME") or ""
-local so = os.getenv("HYPRDRIVE_SO")
-if not (so and file_exists(so)) then
-    for _, path in ipairs({
-        home .. "/.local/lib/hyprdrive/hyprdrive.so",
-        home .. "/Projects/hyprdrive-omarchy/hyprdrive.so",
-    }) do
-        if file_exists(path) then
-            so = path
-            break
-        end
-    end
-end
+local so = home .. "/.local/lib/hyprdrive/hyprdrive.so"
 
 -- hl.plugin.load is PARSE-TIME only: this line is what makes the plugin survive
 -- a reboot, and it is a no-op on `hyprctl reload`. Manual equivalent:
 --   hyprctl plugin load ~/.local/lib/hyprdrive/hyprdrive.so
-if so then
+if file_exists(so) then
     hl.plugin.load(so)
 end
 

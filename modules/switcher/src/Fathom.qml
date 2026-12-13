@@ -303,7 +303,7 @@ Item {
   // snapshotLimit windows, oldest dropped first; a window's snapshot goes
   // when the window closes. Each is grabbed inside a square of snapshotEdge
   // pixels (Layout.snapshotSize), whatever the window's shape.
-  readonly property int snapshotLimit: 24
+  readonly property int snapshotLimit: 16
   readonly property int snapshotEdge: 640
   property var snapshots: ({})
 

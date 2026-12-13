@@ -1,6 +1,6 @@
 import QtQuick
 import qs.Commons
-import "../../denon.bar/panels" as Kit
+import "../../../../denon.bar/panels" as Kit
 
 // The frosted panel host from the denon.bar plugin (hover to preview, click to
 // keep). Only loaded when that plugin is installed; same API as StockHost.
