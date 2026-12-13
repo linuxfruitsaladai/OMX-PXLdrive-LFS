@@ -3,19 +3,18 @@ import Quickshell
 import Quickshell.Io
 import qs.Ui
 import qs.Commons
+import qs.Commons as Commons
 
-// Bar menu for editing the PXLdrive Grid settings.
+// Settings page for editing the PXLdrive Grid settings.
 //
 // The values come from the layout, which publishes its effective settings and
 // defaults to $XDG_RUNTIME_DIR/omalattice-config. Edits are saved as a small
 // Lua table in the user's config directory (only the values that differ from
 // the defaults) and the layout is then told to reload it, so most settings
 // apply immediately.
-BarWidget {
+Column {
   id: root
-  moduleName: "omx.pxldrive"
-
-  property bool popupOpen: false
+  spacing: Style.space(8)
   property var effective: ({})
   property var defaults: ({})
   property string configPath: ""
@@ -32,7 +31,7 @@ BarWidget {
   readonly property int widthStepCount: effective.width_steps ? effective.width_steps.length : 4
   readonly property int heightStepCount: effective.height_steps ? effective.height_steps.length : 4
 
-  function close() { popupOpen = false }
+
 
   function luaQuote(value) {
     return "\"" + value
@@ -81,7 +80,7 @@ BarWidget {
   }
 
   function resetAll() {
-    root.effective = Object.assign({}, root.defaults)
+    root.effective = Object.assign({}, root.defaults, {workspace_swipe: false})
     saveTimer.restart()
   }
 
@@ -114,7 +113,7 @@ BarWidget {
 
   Timer {
     id: saveTimer
-    interval: 250
+    interval: 90
     onTriggered: root.flush()
   }
 
@@ -209,149 +208,95 @@ BarWidget {
     }
   ]
 
-  visible: true
-  implicitWidth: glyph.implicitWidth + Style.space(14)
-  implicitHeight: barSize
-
   Text {
-    id: glyph
-    anchors.centerIn: parent
-    text: "󰕰"
-    color: root.popupOpen ? root.bar.foreground : root.bar.barForeground
-    font.family: root.bar.fontFamily
-    font.pixelSize: Style.font.body
+    width: parent.width
+    visible: !root.ready
+    wrapMode: Text.WordWrap
+    text: "Waiting for Hyprland to load PXLdrive Grid…"
+    color: Qt.darker(Commons.Color.popups.text, 1.4)
+    font.family: Style.font.family
+    font.pixelSize: Style.font.bodySmall
   }
 
-  MouseArea {
-    anchors.fill: parent
-    hoverEnabled: true
-    cursorShape: Qt.PointingHandCursor
-    onClicked: root.popupOpen = !root.popupOpen
-    onEntered: if (root.bar) root.bar.showTooltip(root, "PXLdrive Grid settings")
-    onExited: if (root.bar) root.bar.hideTooltip(root)
-  }
+  Repeater {
+    model: root.ready ? root.sections : []
 
-  PopupCard {
-    id: popup
-    anchorItem: root
-    bar: root.bar
-    owner: root
-    open: root.popupOpen
-    contentWidth: popup.fittedContentWidth(Style.space(340))
-    contentHeight: popup.fittedContentHeight(column.implicitHeight)
+    delegate: Column {
+      id: section
+      required property var modelData
+      width: root.width
+      spacing: Style.space(4)
 
-    Flickable {
-      anchors.fill: parent
-      contentHeight: column.implicitHeight
-      clip: true
-      boundsBehavior: Flickable.StopAtBounds
+      PanelSectionHeader {
+        text: section.modelData.title
+        foreground: Commons.Color.popups.text
+        fontFamily: Style.font.family
+      }
 
-      Column {
-        id: column
-        width: parent.width
-        spacing: Style.space(6)
+      Repeater {
+        model: section.modelData.rows
 
-        Text {
-          width: parent.width
-          text: "PXLdrive Grid"
-          color: root.bar.foreground
-          font.family: root.bar.fontFamily
-          font.pixelSize: Style.font.body
-          font.bold: true
-        }
+        delegate: SettingRow {
+          id: row
+          required property var modelData
+          readonly property var shown: root.effective[modelData.key]
 
-        Text {
-          width: parent.width
-          visible: !root.ready
-          wrapMode: Text.WordWrap
-          text: "Waiting for Hyprland to load PXLdrive Grid…"
-          color: Qt.darker(root.bar.foreground, 1.4)
-          font.family: root.bar.fontFamily
-          font.pixelSize: Style.font.bodySmall
-        }
-
-        Repeater {
-          model: root.ready ? root.sections : []
-
-          delegate: Column {
-            id: section
-            required property var modelData
-            width: column.width
-            spacing: Style.space(4)
-
-            PanelSectionHeader {
-              text: section.modelData.title
-              foreground: root.bar.foreground
-              fontFamily: root.bar.fontFamily
-            }
-
-            Repeater {
-              model: section.modelData.rows
-
-              delegate: SettingRow {
-                id: row
-                required property var modelData
-                readonly property var shown: root.effective[modelData.key]
-
-                width: section.width
-                label: modelData.label
-                note: modelData.note || ""
-                isToggle: modelData.toggle === true
-                checked: shown === true
-                value: typeof shown === "number" ? shown : 0
-                from: modelData.from !== undefined ? modelData.from : 0
-                to: modelData.toKey ? root[modelData.toKey] : (modelData.to !== undefined ? modelData.to : 100)
-                step: modelData.step || 1
-                displayScale: modelData.scale || 1
-                suffix: modelData.suffix || ""
-                foreground: root.bar.foreground
-                fontFamily: root.bar.fontFamily
-                onEdited: newValue => root.setValue(modelData.key, newValue)
-              }
-            }
-          }
-        }
-
-        Item {
-          width: parent.width
-          height: Style.space(32)
-          visible: root.ready
-
-          Button {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            text: "Reset to defaults"
-            fontFamily: root.bar.fontFamily
-            onClicked: root.resetAll()
-          }
-        }
-
-        Item {
-          width: parent.width
-          height: reloadButton.implicitHeight + Style.space(4)
-          visible: root.ready
-
-          Button {
-            id: reloadButton
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            text: reloader.running ? "Reloading…" : "Reload Hyprland"
-            fontFamily: root.bar.fontFamily
-            enabled: !root.saving && !reloader.running
-            onClicked: root.reloadHyprland()
-          }
-        }
-
-        Text {
-          width: parent.width
-          visible: root.reloadError !== ""
-          wrapMode: Text.WordWrap
-          text: root.reloadError
-          color: root.bar.foreground
-          font.family: root.bar.fontFamily
-          font.pixelSize: Style.font.bodySmall
+          width: section.width
+          label: modelData.label
+          note: modelData.note || ""
+          isToggle: modelData.toggle === true
+          checked: shown === true
+          value: typeof shown === "number" ? shown : 0
+          from: modelData.from !== undefined ? modelData.from : 0
+          to: modelData.toKey ? root[modelData.toKey] : (modelData.to !== undefined ? modelData.to : 100)
+          step: modelData.step || 1
+          displayScale: modelData.scale || 1
+          suffix: modelData.suffix || ""
+          foreground: Commons.Color.popups.text
+          fontFamily: Style.font.family
+          onEdited: newValue => root.setValue(modelData.key, newValue)
         }
       }
     }
+  }
+
+  Item {
+    width: parent.width
+    height: Style.space(32)
+    visible: root.ready
+
+    Button {
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      text: "Reset to defaults"
+      fontFamily: Style.font.family
+      onClicked: root.resetAll()
+    }
+  }
+
+  Item {
+    width: parent.width
+    height: reloadButton.implicitHeight + Style.space(4)
+    visible: root.ready
+
+    Button {
+      id: reloadButton
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      text: reloader.running ? "Reloading…" : "Reload Hyprland"
+      fontFamily: Style.font.family
+      enabled: !root.saving && !reloader.running
+      onClicked: root.reloadHyprland()
+    }
+  }
+
+  Text {
+    width: parent.width
+    visible: root.reloadError !== ""
+    wrapMode: Text.WordWrap
+    text: root.reloadError
+    color: Commons.Color.popups.text
+    font.family: Style.font.family
+    font.pixelSize: Style.font.bodySmall
   }
 }

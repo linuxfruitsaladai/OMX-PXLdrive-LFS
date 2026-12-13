@@ -9,7 +9,7 @@ import QtQuick
 import Quickshell
 ShellRoot {
     Component.onCompleted: {
-        for (const name of ["Panel.qml", "modules/motion/hosts/StockHost.qml", "modules/overview/Settings.qml", "modules/grid/Service.qml", "modules/switcher/src/Fathom.qml"]) {
+        for (const name of ["Panel.qml", "modules/grid/Widget.qml", "modules/switcher/src/SwitcherSettings.qml", "modules/motion/hosts/StockHost.qml", "modules/overview/Settings.qml", "modules/grid/Service.qml", "modules/switcher/src/Fathom.qml"]) {
             const component = Qt.createComponent("file://" + Quickshell.env("PXL_ROOT") + "/" + name)
             if (component.status !== Component.Ready) {
                 console.error(name, component.errorString())

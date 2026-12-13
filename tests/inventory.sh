@@ -10,4 +10,4 @@ sha256sum manifest.json Panel.qml i18n/en.json LICENSE CREDITS.md CONTRIBUTING.m
     modules/overview/{OverviewButton.qml,Settings.qml,Schema.js,Model.js,pxl.svg} \
     modules/overview/bin/{hd-layout-cycle,hdicons,hdpanel,hyprdrive} \
     modules/motion/{TrickyTiles.qml,hosts/StockHost.qml,hosts/GlassHost.qml,helpers/control.py,lib/spring.js,hypr/module.lua} \
-    modules/switcher/src/*.{qml,js} modules/switcher/hypr/fathom.lua >PAYLOAD.sha256
+    modules/switcher/settings.py modules/switcher/src/*.{qml,js} modules/switcher/hypr/fathom.lua >PAYLOAD.sha256

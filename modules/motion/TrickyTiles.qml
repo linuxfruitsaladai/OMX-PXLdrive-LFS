@@ -17,13 +17,14 @@ import "lib/spring.js" as Spring
 // spring Hyprland uses, sliders, trackpad swipes that follow your fingers, and
 // a power-saver mode. Settings: ~/.config/omarchy/tricky-tiles.json, applied by
 // helpers/control.py through ~/.config/hypr/tricky-tiles.lua.
-Panel {
+Item {
   id: root
-  moduleName: "omx.pxldrive"
-  ipcTarget: "omx.pxldrive.motion"
-  manageIpc: false
-  implicitWidth: icon.implicitWidth
-  implicitHeight: icon.implicitHeight
+  property var bar
+  property Item embeddedSlot
+  readonly property bool opened: !!embeddedSlot && embeddedSlot.visible
+  signal openRequested()
+  signal closeRequested()
+  signal switchRequested(int direction)
 
   readonly property string pluginDir: decodeURIComponent(Qt.resolvedUrl(".").toString().replace(/^(file|qs):\/\//, "")).replace(/\/$/, "")
   readonly property string helper: pluginDir + "/helpers/control.py"
@@ -403,8 +404,8 @@ Panel {
 
   IpcHandler {
     target: "omx.pxldrive.motion"
-    function open(): void { root.open(); root.refresh_() }
-    function close(): void { root.close() }
+    function open(): void { root.openRequested(); root.refresh_() }
+    function close(): void { root.closeRequested() }
     function state(): string { return JSON.stringify({values: root.values, loaded: root.loaded, installed: root.installed, message: root.message, busy: root.busy, stats: root.stats, tab: root.tab, cursor: root.cursor, rows: root.rows, override: root.overrideName, conflicts: root.conflicts, skipped: root.skipped}) }
     function preset(id: string): void { root.pickPreset(id) }
     function set(key: string, value: string): void {
@@ -415,13 +416,6 @@ Panel {
     function showTab(index: int): void { root.showTab(index) }
     function replay(): void { root.playPreview() }
     function compare(on: bool): void { root.comparing = on; root.playPreview() }
-    // For testing the stock look on a desktop that has the glass host installed.
-    function useHost(kind: string): string {
-      root.close()
-      root.useGlassHost = kind === "glass"
-      hostLoader.setSource(root.useGlassHost ? "hosts/GlassHost.qml" : "hosts/StockHost.qml", { tiles: root, anchorItem: icon, bar: root.bar })
-      return root.useGlassHost ? "glass" : "stock"
-    }
   }
   Process {
     id: readProc
@@ -460,45 +454,17 @@ Panel {
     }
   }
 
-  BarIconButton {
-    id: icon
-    anchors.fill: parent
-    bar: root.bar
-    text: "◫"
-    tooltipText: !root.values.enabled ? "PXLdrive Motion · off"
-      : root.animationsOff ? "PXLdrive Motion · animations are off"
-      : "PXLdrive Motion · " + (root.overrideName ? "power saver" : root.presets[root.values.preset] ? root.presets[root.values.preset].label : "Custom")
-    onPressed: if (!(root.popup && root.popup.commitHover(root))) root.toggle()
-  }
-
-  // ---------------------------------------------------------------- card
-  // The popup host is Omarchy's stock KeyboardPanel, or the frosted host from
-  // the denon.bar plugin when that is installed. The content below is
-  // reparented into whichever loads (hosts/*.qml).
-  property bool hostChosen: false
-  property bool useGlassHost: false
-  readonly property var popup: hostLoader.item
-  readonly property Item keyboardItem: keyboard
   readonly property real contentImplicitHeight: content.implicitHeight
   readonly property bool overflows: content.implicitHeight > scroller.availableHeight + 1
   readonly property alias preview: previewItem
-  FileView {
-    path: root.pluginDir + "/../../../denon.bar/panels/PopupPanel.qml"
-    printErrors: false
-    onLoaded: { root.useGlassHost = true; root.hostChosen = true }
-    onLoadFailed: root.hostChosen = true
-  }
-  onHostChosenChanged: hostLoader.setSource(useGlassHost ? "hosts/GlassHost.qml" : "hosts/StockHost.qml",
-                                            { tiles: root, anchorItem: icon, bar: root.bar })
-  Loader { id: hostLoader }
   Item { id: parking; visible: false; width: Style.space(400); height: Style.space(700) }
 
   PanelKeyCatcher {
     id: keyboard
-    parent: root.popup ? root.popup.slot : parking
+    parent: root.embeddedSlot || parking
     anchors.fill: parent
-    onCloseRequested: root.close()
-    onTabRequested: function(direction) { root.switchPanel(direction) }
+    onCloseRequested: root.closeRequested()
+    onTabRequested: function(direction) { root.switchRequested(direction) }
     onMoveRequested: function(dx, dy) {
       if (dy) root.moveCursor(dy)
       else if (dx) root.adjust(dx)

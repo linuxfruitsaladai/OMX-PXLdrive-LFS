@@ -1,3 +1,4 @@
+import "../motion" as MotionUI
 import QtQuick
 import QtQuick.Effects
 import Quickshell
@@ -8,26 +9,8 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// The bar button, and nothing else that lives while the panel is closed.
-//
-// "activation": "on-demand" in the manifest is not read by the shell (a
-// bar-widget's entry QML lives as long as it sits in the bar, one copy per
-// monitor), so the settings panel -- window, content tree, state, the
-// processes that talk to hdpanel -- is Settings.qml behind a Loader that
-// is active only while the panel is open and for its closing animation. Closed,
-// all of it is destroyed; what stays is this icon, the IPC target and the
-// battery-profile watcher.
-//
-// THE TRAY ICON, ON OMARCHY (owner, 2026-11-26: "a tray icon for hyprdrive so
-// users can easily access their settings"). This button is it: left click
-// opens and closes the settings, as every Omarchy bar panel does; right click
-// is its menu (Settings..., Open Overview, Check for Updates..., About
-// PXLdrive, Quit Tray Icon), drawn like the Omarchy tray's own menus. Plain
-// Hyprland gets the same menu from a StatusNotifierItem instead
-// (ui/tray/hyprdrive-tray.c). Both follow plugin:hyprdrive:general:tray_icon
-// (Settings > General > Show tray icon): off, the button takes no room in the
-// bar, and the panel still opens through its IPC (`omarchy shell
-// omx.pxldrive open`) and the dock's Get Info.
+// One bar icon owns the settings window. Keep the motion and power
+// controllers alive across visits, unloading the panel after pending saves.
 Panel {
   id: root
   moduleName: "omx.pxldrive"
@@ -37,7 +20,6 @@ Panel {
   readonly property bool onBattery: UPower.onBattery === true
   // Kept loaded after a close long enough for the exit animation to finish;
   // KeyboardPanel's card fade is 140 ms, the content's own exit a little less.
-  property bool lingering: false
   // Set by the `icons` IPC call; PXLdrivePanel takes it (and clears it).
   property string pendingIconApp: ""
 
@@ -84,14 +66,6 @@ Panel {
     }
   }
 
-  // `hyprdrive update --terminal` exits 3 when there is no terminal to run it
-  // in: then the settings, whose Update section has the same choices.
-  Process {
-    id: updateRun
-    command: [root.binPath("hyprdrive"), "update", "--terminal"]
-    onExited: function(code) { if (code === 3) root.open() }
-  }
-
   Component.onCompleted: {
     trayRead.running = true
     versionRead.running = true
@@ -104,6 +78,19 @@ Panel {
     }
   }
 
+  MotionUI.TrickyTiles {
+    bar: root.bar
+    embeddedSlot: panelLoader.item ? panelLoader.item.motionSlot : null
+    onOpenRequested: root.navigate("motion")
+    onCloseRequested: root.close()
+    onSwitchRequested: direction => root.switchPanel(direction)
+  }
+
+  function navigate(section) {
+    root.open()
+    if (panelLoader.item) panelLoader.item.goTo(section)
+  }
+
   function menuAction(id) {
     root.menuOpen = false
     if (id === "settings") {
@@ -111,11 +98,10 @@ Panel {
     } else if (id === "overview") {
       // What tapping Super does (OverviewGesture.cpp: "toggle all").
       Quickshell.execDetached(["hyprctl", "dispatch", "hl.plugin.hyprdrive.overview(\"toggle all\")"])
-    } else if (id === "updates") {
-      if (!updateRun.running) updateRun.running = true
     } else if (id === "about") {
-      Quickshell.execDetached(["notify-send", "-a", "PXLdrive", "PXLdrive" + (root.version !== "" ? " " + root.version : ""),
-                               "PXLdrive is a modified version of Hyprdrive by dragosol. Grid, switcher and motion credits are in CREDITS.md."])
+      root.navigate("about")
+    } else if (id === "apps") {
+      Quickshell.execDetached(["hyprctl", "dispatch", 'hl.plugin.hyprdrive.overview("apps all")'])
     } else if (id === "quit") {
       // Off for good, through the setting (40-panel.lua: a reload and a
       // relogin keep it off); hdpanel's reload tells the other monitors' bars.
@@ -129,7 +115,7 @@ Panel {
   onOpenedChanged: {
     if (opened) {
       lingerTimer.stop()
-      lingering = true
+      panelLoader.active = true
     } else {
       lingerTimer.restart()
     }
@@ -138,7 +124,10 @@ Panel {
   Timer {
     id: lingerTimer
     interval: 260
-    onTriggered: if (!root.opened) root.lingering = false
+    onTriggered: {
+      if (panelLoader.item && panelLoader.item.savingModule) restart()
+      else if (!root.opened) panelLoader.active = false
+    }
   }
 
   // Battery / AC profile auto-apply works with the panel closed. A flaky USB-C
@@ -172,11 +161,12 @@ Panel {
   // 2026-09-12). It ships as an alpha mask and is TINTED to the bar's colour
   // the way the tray tints symbolic icons, so light and dark themes and the
   // opened state all behave as the glyph they replace did.
+  Translations { id: strings; directory: Qt.resolvedUrl("../../i18n") }
   BarIconButton {
     id: button
     anchors.fill: parent
     bar: root.bar
-    tooltipText: "PXLdrive" + (root.version !== "" ? " " + root.version : "")
+    tooltipText: strings.t("tooltip")
     active: root.opened || root.menuOpen
     onPressed: function(b) {
       if (b === Qt.RightButton) root.menuOpen = !root.menuOpen
@@ -220,6 +210,7 @@ Panel {
   readonly property var menuRows: [
     { id: "settings", label: "Settings\u2026" },
     { id: "overview", label: "Open Overview" },
+    { id: "apps", label: "Applications Only" },
 
     { sep: true },
     { id: "about", label: "About PXLdrive" },
@@ -302,7 +293,7 @@ Panel {
 
   Loader {
     id: panelLoader
-    active: root.opened || root.lingering
+    active: false || (item && item.savingModule)
     source: Qt.resolvedUrl("Settings.qml")
     visible: false
     onLoaded: {

@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 python3 tests/install.py
+python3 tests/switcher_settings.py
 tests/qml.sh
 omarchy-plugin-validate .
 for file in config/hypr/*.lua config/hypr/hyprdrive/*.lua config/omalattice/*.lua; do luac -p "$file"; done

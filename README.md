@@ -6,7 +6,7 @@
 <p align="center">
   <b>You left the terminal two windows east and one peach south.</b><br>
   A spatial desktop for Omarchy with one grid, one switcher and a very busy lime.<br>
-  <sub>Quattro · <code>omx.pxldrive</code> · 0.2.1 · LinuxFruitSalad-HAZK</sub><br>
+  <sub>Quattro · <code>omx.pxldrive</code> · 0.2.2 · LinuxFruitSalad-HAZK</sub><br>
   <sub>PXLdrive is a modified version of Hyprdrive by dragosol.</sub>
 </p>
 
@@ -137,8 +137,8 @@ If the grid does not appear, run `hyprctl activeworkspace` and look for `tiledLa
 
 | Input | Result |
 | --- | --- |
-| Tap Super or left-click PXL | Toggle the full overview. Super used as a modifier should leave the tap action alone. |
-| Super + Tab or right-click PXL | Toggle the application layer on the active workspace of each participating monitor. |
+| Tap Super or choose Open Overview | Toggle the full overview. Super used as a modifier should leave the tap action alone. |
+| Super + Tab or choose Applications Only | Toggle the application layer on the active workspace of each participating monitor. |
 | Super + M | Request the full native overview when the bridge is active. The fallback opens the layout's own 2D view. |
 | Super + L | Rotate the current workspace layout. Newly selected grid workspaces are remembered. |
 | Super + Arrow | Focus a neighbor in that direction. |
@@ -179,12 +179,19 @@ The native overview also has three-finger defaults. Omarchy and custom gesture r
 
 ### Find the right control
 
-| Control | What it changes |
+Left-click the **PXLdrive** icon for settings. Right-click it for **Open Overview**, **Applications Only**, settings, credits or the option to hide the icon. To recover a hidden icon, run `omarchy-shell omx.pxldrive open` and turn on **General → Show tray icon**.
+
+Scroll the sidebar or use the arrow keys to select a page. **Alt + 1** through **Alt + 9** jump to the first nine pages. **Ctrl + F** searches overview settings and the titles and descriptions of the integrated pages. Press **Escape** to leave search or close the panel.
+
+| Sidebar | What it changes |
 | --- | --- |
-| PXL | Launches either overview mode. |
-| Grid widget | Peeks, gaps, hover behavior, size presets, grid gestures and fallback thumbnail options. |
-| P icon | Overview, desktop strip, dock, icons, search, keybinds, native animation and performance. Right-click for its menu. |
-| Motion widget | Window and workspace movement, power profiles, motion comparison and optional swipe mappings. |
+| General, Overview, Dock, Icons, Search | Desktop strip, dock, app icons, appearance and search behavior. |
+| Spatial Layout | Peeks, gaps, hover behavior, size presets, grid gestures and fallback thumbnails. Reset keeps workspace swipe disabled. |
+| Window Switcher | Alt + Tab layout, card shape and padding, backgrounds, scratchpads, single-window behavior, corners and borders. |
+| Window Motion | Window and workspace movement, battery profiles, animation comparisons and optional swipes. |
+| Animation, Motion blur, Performance | Overview effects, transitions and power settings. |
+| Gestures, Keybinds, Mosaic | Overview input, shortcuts and the experimental Mosaic layout. |
+| About & Credits | Component authors and a link to the project licenses. |
 
 **Overview and dock.** In Overview, keep **Tap Super to open** and **Desktop strip** enabled for the standard full view. The application layer suppresses the strip independently. The bundled overview scale is 0.82 and workspace gap is 40. Adjust **Overview size** for card size and **Search and strip size** for those controls. Window menus and hold-to-swap have separate switches. The experimental Mosaic layout is independent of the spatial grid.
 
@@ -192,7 +199,7 @@ The initial dock references Google Chrome, Foot, ChatGPT and Downloads. The inst
 
 ### Grid settings
 
-The widget writes differences from the defaults into `~/.config/omalattice/config.lua`. This profile overrides one upstream default, `workspace_swipe`. Keep it when copying an example. Values below describe the shipped profile.
+Spatial Layout writes differences from the defaults into `~/.config/omalattice/config.lua`. This profile overrides one upstream default, `workspace_swipe`. Keep it when copying an example. Values below describe the shipped profile.
 
 | Option | Initial value | Meaning |
 | --- | --- | --- |
@@ -218,11 +225,11 @@ return {
 }
 ```
 
-Use **Reload Hyprland** in the grid menu after changing gesture registration. Most other adjustments from the widget apply directly. The layout remembers cell positions, size presets and camera location in `~/.local/state/omalattice/layouts`. It matches returning applications by class and prefers matching titles. Multiple indistinguishable windows may return to different cells. This local file can contain private titles.
+Use **Reload Hyprland** in Spatial Layout after changing gesture registration. Most other adjustments from this page apply directly. The layout remembers cell positions, size presets and camera location in `~/.local/state/omalattice/layouts`. It matches returning applications by class and prefers matching titles. Multiple indistinguishable windows may return to different cells. This local file can contain private titles.
 
 ### Switcher appearance
 
-Merge the following example into `~/.config/omarchy/shell.toml`. If the section exists, edit it in place. The installer leaves this file alone.
+Use **Window Switcher** to edit the eight options below. **Restore theme settings** removes those overrides while preserving unrelated keys. The editor requires a regular file with valid TOML and a standard `[fathom]` section if one already exists. To configure manually, merge the following example into `~/.config/omarchy/shell.toml`. If the section exists, edit it in place. The installer leaves this file alone.
 
 ```toml
 [fathom]

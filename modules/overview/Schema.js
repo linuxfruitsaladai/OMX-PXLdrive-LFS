@@ -472,6 +472,12 @@ var sections = [
 
 // "Send feedback", above the signature: GitHub's issue form (.github/
 // ISSUE_TEMPLATE/feedback.yml), opened with the installed version filled in.
+sections.splice(2, 0,
+  { id: "grid", title: "Spatial Layout", icon: "", subtitle: "Grid sizes, gaps, peeks and gestures", custom: true, cards: [] },
+  { id: "switcher", title: "Window Switcher", icon: "", subtitle: "Alt + Tab cards, scratchpads and previews", custom: true, cards: [] },
+  { id: "motion", title: "Window Motion", icon: "", subtitle: "Animation presets, swipes and battery profiles", custom: true, cards: [] })
+sections.push({ id: "about", title: "About & Credits", icon: "", subtitle: "The people behind PXLdrive", custom: true, cards: [] })
+
 var links = [
   { label: "GitHub", detail: "github.com/dragosol", icon: "", url: "https://github.com/dragosol" },
   { label: "Website", detail: "dragos.shastasia.com", icon: "", url: "https://dragos.shastasia.com" },

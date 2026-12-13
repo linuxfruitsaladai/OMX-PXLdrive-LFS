@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.UPower
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 import "Schema.js" as Schema
@@ -24,6 +25,10 @@ Item {
 
   // Injected by Panel.qml.
   property var host: null
+  property alias motionSlot: motionPage
+  readonly property bool savingModule: !!((gridPage.item && gridPage.item.saving) || (switchPage.item && switchPage.item.saving))
+  readonly property var moduleMatches: query === "" ? [] : Schema.sections.filter(
+      s => s.custom && (s.title + " " + s.subtitle).toLowerCase().includes(query.toLowerCase().trim()))
   property Item anchorItem: null
   readonly property var bar: host ? host.bar : null
 
@@ -34,10 +39,10 @@ Item {
   Component.onCompleted: Qt.callLater(function() { root.shown = true })
 
   // ------------------------------------------------------------------ theme
-  readonly property color fg: Color.popups.text
-  readonly property color bg: Color.popups.background
-  readonly property color accent: Color.accent
-  readonly property color urgent: Color.urgent
+  readonly property color fg: Commons.Color.popups.text
+  readonly property color bg: Commons.Color.popups.background
+  readonly property color accent: Commons.Color.accent
+  readonly property color urgent: Commons.Color.urgent
   readonly property color dim: tint(fg, 0.62)
   readonly property color faint: tint(fg, 0.38)
   readonly property color hairline: tint(fg, 0.09)
@@ -2830,7 +2835,7 @@ Item {
         }
 
         // The sections. The highlight glides between them.
-        Item {
+        Flickable {
           id: nav
           anchors.top: searchBox.bottom
           anchors.topMargin: Style.space(14)
@@ -2838,7 +2843,19 @@ Item {
           anchors.right: parent.right
           anchors.leftMargin: Style.space(10)
           anchors.rightMargin: Style.space(10)
-          height: navCol.implicitHeight
+          height: Math.max(0, feedbackRow.y - y - Style.space(8))
+          clip: true
+          contentWidth: width
+          contentHeight: navCol.implicitHeight
+          boundsBehavior: Flickable.StopAtBounds
+          ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+          Connections {
+            target: root
+            function onSectionChanged() {
+              const row = navRep.itemAt(root.sectionIndex(root.section))
+              if (row) nav.contentY = Math.max(0, Math.min(row.y, Math.max(nav.contentY, row.y + row.height - nav.height)))
+            }
+          }
 
           Rectangle {
             id: navHighlight
@@ -2875,10 +2892,7 @@ Item {
                 required property int index
                 readonly property bool active: root.query === "" && root.section === modelData.id
                 width: navCol.width
-                // Nine sections on a short screen: the rows give up height
-                // (down to 28) before the list runs under Send feedback.
-                height: Math.max(Style.space(28), Math.min(Style.space(38),
-                        Math.floor((feedbackRow.y - Style.space(8) - nav.y) / Math.max(1, navRep.count)) - Style.space(2)))
+                height: Style.space(34)
                 opacity: root.isOpen ? 1 : 0
                 transform: Translate {
                   x: root.isOpen ? 0 : -Style.space(14)
@@ -2950,7 +2964,7 @@ Item {
                   color: root.faint
                   font.family: root.fontFamily
                   font.pixelSize: Style.font.caption
-                  opacity: navArea.containsMouse ? 1 : 0
+                  opacity: navItem.index < 9 && navArea.containsMouse && x > navTitle.x + navTitle.width ? 1 : 0
                   Behavior on opacity { NumberAnimation { duration: root.quick } }
                 }
                 MouseArea {
@@ -3212,7 +3226,7 @@ Item {
 
           Column {
             anchors.left: parent.left
-            anchors.right: restore.left
+            anchors.right: restore.visible ? restore.left : parent.right
             anchors.rightMargin: Style.space(16)
             anchors.verticalCenter: parent.verticalCenter
             spacing: Style.space(4)
@@ -3250,7 +3264,7 @@ Item {
               width: parent.width
               elide: Text.ElideRight
               text: root.query !== ""
-                ? (root.searchCards.length ? "Settings matching “" + root.query + "”" : "Nothing matches “" + root.query + "”")
+                ? (root.searchCards.length || root.moduleMatches.length ? "Settings matching “" + root.query + "”" : "Nothing matches “" + root.query + "”")
                 : root.shownSectionData.subtitle
               color: root.dim
               font.family: root.fontFamily
@@ -3263,7 +3277,7 @@ Item {
             id: restore
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.query === ""
+            visible: root.query === "" && !root.shownSectionData.custom
             property bool armed: false
             glyph: ""
             label: armed ? "Click again to restore" : "Restore defaults"
@@ -3278,8 +3292,20 @@ Item {
           }
         }
 
+        Item {
+          id: motionPage
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.top: pageHead.bottom
+          anchors.bottom: parent.bottom
+          anchors.margins: Style.space(22)
+          visible: root.isOpen && root.query === "" && root.shownSection === "motion"
+          transform: Translate { y: page.slide }
+        }
+
         Flickable {
           id: flick
+          visible: root.query !== "" || root.shownSection !== "motion"
           anchors.left: parent.left
           anchors.right: parent.right
           anchors.top: pageHead.bottom
@@ -3300,6 +3326,65 @@ Item {
             width: flick.width - Style.space(56)
             spacing: Style.space(16)
             transform: Translate { y: page.slide }
+
+            Repeater {
+              model: root.moduleMatches
+              GhostButton {
+                required property var modelData
+                label: modelData.title
+                glyph: modelData.icon
+                onActivated: root.goTo(modelData.id)
+              }
+            }
+
+            Loader {
+              id: gridPage
+              width: parent.width
+              visible: root.query === "" && root.shownSection === "grid"
+              active: false
+              onVisibleChanged: if (visible) active = true
+              source: "../grid/Widget.qml"
+            }
+
+            Loader {
+              id: switchPage
+              width: parent.width
+              visible: root.query === "" && root.shownSection === "switcher"
+              active: false
+              onVisibleChanged: if (visible) active = true
+              source: "../switcher/src/SwitcherSettings.qml"
+            }
+
+            Column {
+              width: parent.width
+              spacing: Style.space(14)
+              visible: root.query === "" && root.shownSection === "about"
+              Repeater {
+                model: [
+                  "PXLdrive" + (root.host && root.host.version ? " · " + root.host.version : ""),
+                  "PXLdrive is a modified version of Hyprdrive by dragosol.",
+                  "Overview and dock · dragosol, Hypr Development, scrolloverview and Hyprdrive contributors",
+                  "Omalattice · MaCleod Walker, kirollosatef, Omalattice and Hyprscroll2D contributors",
+                  "Fathom · Maarten Tolhuijs",
+                  "Tricky Tiles · denonmaryland",
+                  "Integration · PXLdrive contributors"
+                ]
+                Text {
+                  required property string modelData
+                  required property int index
+                  width: parent.width
+                  wrapMode: Text.WordWrap
+                  text: modelData
+                  font.family: root.fontFamily
+                  font.pixelSize: index === 0 ? Style.font.display : Style.font.body
+                  color: index === 0 ? root.accent : root.fg
+                }
+              }
+              GhostButton {
+                label: "Source and licenses"
+                onActivated: Qt.openUrlExternally("https://github.com/linuxfruitsaladai/OMX-PXLdrive-LFS/blob/main/CREDITS.md")
+              }
+            }
 
             Repeater {
               model: root.pageCards
@@ -3385,7 +3470,7 @@ Item {
 
             // Search found nothing: say so, softly.
             Item {
-              visible: root.query !== "" && root.searchCards.length === 0
+              visible: root.query !== "" && root.searchCards.length === 0 && root.moduleMatches.length === 0
               width: parent.width
               height: Style.space(160)
               Column {
