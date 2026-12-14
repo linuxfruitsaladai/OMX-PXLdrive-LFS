@@ -62,67 +62,53 @@ Start with the keyboard shortcuts below. For illustrated settings demos, jump to
 
 ## Install
 
-**Check compatibility first.** The source build targets one Hyprland 0.57.2 build on x86-64. This changes your Hyprland configuration and loads native code into the compositor. Inspect the source and [audit notes](AUDIT.md) first. Use the complete checkout with Git and Python 3.12 or newer.
+Use **Omarchy on x86-64 with Hyprland 0.57.2**. Open a terminal in your desktop session and run the steps below as your normal user. No `sudo` or separate plugin installs are needed.
 
-### Select a reviewed commit
+### 1. Download and check
 
-For both installation and updates, obtain the full 40-character commit ID from an approved marketplace snapshot or a revision you have independently reviewed. A pending submission has no marketplace approval. Never substitute a branch, tag or the latest upstream revision. The bundled checksums detect corruption but cannot establish who reviewed a revision.
-
-In Bash, replace the placeholder below with that ID. This creates a new directory and checks out only the selected commit. It runs no project code. Stop if any command fails.
+Copy this block into Bash. It downloads [the marketplace-reviewed version](https://omarchyplugins.com/plugin.html?id=omx.pxldrive) and checks compatibility without changing your desktop.
 
 ```bash
-reviewed='REPLACE_WITH_REVIEWED_COMMIT'
-[[ "$reviewed" =~ ^[0-9a-f]{40}$ ]] &&
-mkdir "PXLdrive-$reviewed" &&
-cd "PXLdrive-$reviewed" &&
-git init -q &&
-git fetch --no-tags --depth=1 https://github.com/linuxfruitsaladai/OMX-PXLdrive-LFS.git "$reviewed" &&
-git checkout --detach FETCH_HEAD &&
+reviewed=04b330ccb7e107463748985b9ce881c29d9a6119
+git clone -q --depth 1 --revision="$reviewed" https://github.com/linuxfruitsaladai/OMX-PXLdrive-LFS.git PXLdrive-0.2.2 &&
+cd PXLdrive-0.2.2 &&
 test "$(git rev-parse HEAD)" = "$reviewed" &&
-test -z "$(git status --porcelain)" &&
-printf 'Checked out %s\n' "$reviewed"
-```
-
-Continue only if the printed ID matches your independent record. Keep this terminal open for the next steps.
-
-The installer checks release files, the manifest and running compositor build. Applying the profile installs one shell folder at ~/.config/omarchy/plugins/omx.pxldrive and the required Hyprland configuration and native helpers under ~/.config and ~/.local. It replaces legacy shell entries, leaving their original folders available for rollback. Existing shortcuts, dock pins and animation preferences managed by this profile are replaced with the packaged settings. Save work and sign out and back in to activate the new native build.
-
-### Compatibility and preflight
-
-Use the regular user account that owns the running Hyprland session. Keep the clone separate from the installed plugin directory. The profile assumes standard home directories, a working Omarchy shell, Quickshell, a Lua Hyprland configuration and access to the running compositor through hyprctl. A standalone plugin folder cannot install the native library or desktop bindings.
-
-The installer compiles both native files locally. Use a clean Git checkout with matching Hyprland headers, GCC with C++23 and `#embed` support, Make, binutils, pkgconf, the Wayland scanner and the [development libraries](CONTRIBUTING.md#native-rebuild). A source ZIP alone lacks the Git objects needed for verification. Allow several minutes for compilation.
-
-Run these checks inside the checkout before applying the profile. The last command checks release files and compatibility without installing.
-
-```bash
-uname -m
-python3 --version
-command -v hyprctl omarchy-plugin-validate qs git gcc g++ make pkg-config strip readelf wayland-scanner
-test -f ~/.config/omarchy/shell.json && test -f ~/.config/hypr/hyprland.lua && echo "Desktop files found"
-hyprctl -j version
-cat hyprland.json
-[[ "$reviewed" =~ ^[0-9a-f]{40}$ ]] &&
-test "$(git rev-parse HEAD)" = "$reviewed" &&
-test -z "$(git status --porcelain)" &&
 sha256sum --quiet -c SHA256SUMS &&
 ./install.py
 ```
 
-This profile supports x86-64, Hyprland 0.57.2, commit `11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947`. The installer compares the version and commit. Check architecture separately. If these differ, stop before applying. See the [native build notes](CONTRIBUTING.md) for the development route. Changing the recorded commit alone cannot make a library compatible.
+Continue only if you see **Manifest and Hyprland build match**. If the folder already exists, start in a different directory. If the build differs, stop here.
 
-### Apply the profile
+### 2. Install
 
-Review the file list below and save any custom preferences you want to merge later. Once preflight passes, run this from the checkout as your normal user.
+> [!WARNING]
+> PXLdrive replaces managed shortcuts, dock pins and animation settings. Save any customizations you want to keep. The installer backs up replaced files.
+
+In the **same terminal**, run this command. Compilation takes a few minutes.
 
 ```bash
-[[ "$reviewed" =~ ^[0-9a-f]{40}$ ]] &&
-test "$(git rev-parse HEAD)" = "$reviewed" &&
-test -z "$(git status --porcelain)" &&
 ./install.py --apply --commit "$reviewed"
 ```
 
-Keep the printed backup path. After signing out and back in, [check the installation](#health-checks) and try the [five-minute walkthrough](#first-five-minutes).
+### 3. Sign out and back in
+
+Save the **Backup** path printed by the installer. Sign out of Omarchy, sign back in and tap **Super**. You should see the workspace overview. Click the **PXLdrive** bar icon for settings.
+
+[Try the shortcuts](#first-five-minutes) · [Troubleshooting](#troubleshooting) · [Undo the installation](#rollback)
+
+<details>
+<summary>Requirements and compatibility</summary>
+
+Use Git with `clone --revision` support, Python 3.12+, Quickshell, Omarchy’s plugin validator and a Lua-based Hyprland session. This profile targets Hyprland commit `11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947`. The installer checks the running compositor. Check the architecture with `uname -m`.
+
+The build requires matching Hyprland headers, GCC with C++23 and `#embed` support, Make, binutils, pkgconf, the Wayland scanner and [development libraries](CONTRIBUTING.md#native-rebuild). Use Git because the build reads the reviewed source directly from Git objects. A downloaded ZIP lacks those objects.
+
+The long ID in step 1 pins the reviewed PXLdrive source. Keep it unchanged. The checksums help detect damaged files. See the [audit notes](AUDIT.md) for details.
+
+</details>
+
+<details>
+<summary>Optional · Verify the installed binaries</summary>
 
 ### Verify both installed native files
 
@@ -135,6 +121,11 @@ To check the installed files independently, use the same reviewed commit from a 
 ```
 
 This rebuilds both files without installing anything. It compares the new output directly to the installed `hyprdrive.so` and `hyprdrive-ime`, then checks the build record. The record alone cannot prove provenance. Changes to headers, system libraries or compilers can cause differences. Investigate any mismatch before loading the plugin. An older installation needs a source-based installation before this check can pass.
+
+</details>
+
+<details>
+<summary>Which files will change?</summary>
 
 ### Files affected by installation
 
@@ -153,6 +144,8 @@ All paths in this table are relative to your home directory. The installer reads
 | `.local/state/hyprdrive/` | Writes dock apps, folder pins, stacks and panel preferences. |
 
 Save the **Backup** path printed by the installer. With several installations, the newest backup may contain a previous PXLdrive release. The first installation's backup is the one that contains your pre-PXLdrive settings.
+
+</details>
 
 ## First five minutes
 
@@ -394,7 +387,7 @@ Compare swapped FPS with the display refresh rate. At 60 Hz a frame lasts about 
 
 ## Update
 
-Use [the same pinned installation procedure](#select-a-reviewed-commit) with the new reviewed commit ID from a fresh parent directory. Keep the previous checkout and profile backup until you have verified the new installation. Review the changes and run preflight before explicitly applying the profile. The earlier automatic updater has been removed. Do not run it from an older checkout or use the standalone module installers.
+When a newer version is approved, follow its [install steps](#install) from a fresh directory. Keep the previous checkout and profile backup until you have verified the new installation. Review the changes and run preflight before explicitly applying the profile. The earlier automatic updater has been removed. Do not run it from an older checkout or use the standalone module installers.
 
 ## Rollback
 
